@@ -254,6 +254,7 @@ class NotificacionViewsTests(TestCase):
             response,
             'Esta acción no se puede deshacer.',
         )
+        self.assertContains(response, 'No tienes notificaciones sin leer.')
 
 
 class NotificacionPushTests(TestCase):

@@ -9,7 +9,11 @@
     <header class="notifications-header">
         <div>
             <h1>Notificaciones</h1>
+            {% if no_leidas %}
             <p>Tienes {{ no_leidas }} notificación(es) sin leer.</p>
+            {% else %}
+            <p>No tienes notificaciones sin leer.</p>
+            {% endif %}
         </div>
         <div class="notifications-header-actions">
             {% if no_leidas %}
@@ -55,7 +59,7 @@
             <option value="{{ value }}" {% if tipo_seleccionado == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
         </select>
-        <button type="submit" class="ds-button">Filtrar</button>
+        <button type="submit" class="ds-button ds-button--primary">Filtrar</button>
         {% if tipo_seleccionado %}
         <a class="ds-button ds-button--secondary" href="{% url 'notificaciones:lista' %}">Limpiar</a>
         {% endif %}

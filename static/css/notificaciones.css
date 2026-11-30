@@ -1,6 +1,6 @@
 .notifications-page {
   display: grid;
-  gap: var(--ds-space-6);
+  gap: var(--ds-space-4);
   max-width: 1100px;
   margin: 0 auto;
   padding: var(--ds-space-6);
@@ -41,7 +41,7 @@
 
 .notifications-header p {
   margin: var(--ds-space-2) 0 0;
-  color: var(--ds-color-text-muted);
+  color: #0f172a;
 }
 
 .notifications-header form {
@@ -72,6 +72,7 @@
   align-items: end;
   flex-wrap: wrap;
   gap: var(--ds-space-3);
+  margin-top: var(--ds-space-2);
   padding: var(--ds-space-4);
 }
 
@@ -84,6 +85,26 @@
 
 .notifications-filter select {
   width: 100%;
+  min-height: 2.75rem;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  color: var(--ds-color-text);
+  background: var(--ds-color-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+}
+
+.notifications-filter select:focus-visible {
+  outline: 3px solid rgb(29 78 216 / 0.25);
+  outline-offset: 2px;
+}
+
+.notifications-filter .ds-button--primary {
+  color: #fff;
+  background: var(--ds-color-primary);
+}
+
+.notifications-filter .ds-button--primary:hover {
+  background: var(--ds-color-primary-hover);
 }
 
 .notifications-list {
@@ -96,6 +117,9 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--ds-space-4);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: var(--ds-space-4);
 }
 
@@ -116,7 +140,7 @@
   color: var(--ds-color-primary);
   background: var(--ds-color-surface);
   border-radius: var(--ds-radius-pill);
-  font-size: var(--ds-font-size-xl);
+  font-size: 1.5rem;
 }
 
 .notification-content {
@@ -132,7 +156,9 @@
 
 .notification-title-row h2 {
   margin: 0;
+  color: #0f172a;
   font-size: var(--ds-font-size-lg);
+  font-weight: 700;
 }
 
 .notification-title-row time,
@@ -149,17 +175,35 @@
 .notification-type {
   display: inline-block;
   padding: var(--ds-space-1) var(--ds-space-2);
-  background: var(--ds-color-surface-muted);
+  color: #1e40af;
+  background: #e0e7ff;
   border-radius: var(--ds-radius-pill);
 }
 
 .notification-open-link {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.5rem;
+  height: 2.5rem;
   color: var(--ds-color-primary);
-  font-size: var(--ds-font-size-lg);
+  background: var(--ds-color-surface-muted);
+  border-radius: var(--ds-radius-pill);
+  font-size: var(--ds-font-size-xl);
+  transition:
+    color var(--ds-transition-fast),
+    background-color var(--ds-transition-fast),
+    transform var(--ds-transition-fast);
+}
+
+.notification-open-link:hover {
+  color: #fff;
+  background: var(--ds-color-primary);
+  transform: translateX(2px);
+}
+
+.notification-open-link:focus-visible {
+  outline: 3px solid rgb(29 78 216 / 0.3);
+  outline-offset: 2px;
 }
 
 .notifications-empty {
@@ -167,13 +211,13 @@
   justify-items: center;
   gap: var(--ds-space-2);
   padding: var(--ds-space-8);
-  color: var(--ds-color-text-muted);
+  color: #475569;
   text-align: center;
 }
 
 .notifications-empty ion-icon {
   color: var(--ds-color-success);
-  font-size: var(--ds-font-size-3xl);
+  font-size: 2rem;
 }
 
 .notification-bell {
@@ -223,10 +267,14 @@
   .notifications-header-actions {
     width: 100%;
     justify-content: flex-start;
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .notifications-header-actions form,
-  .notifications-header-actions button {
+  .notifications-header-actions button,
+  .notifications-header-actions .ds-button {
+    width: 100%;
     max-width: 100%;
   }
 
