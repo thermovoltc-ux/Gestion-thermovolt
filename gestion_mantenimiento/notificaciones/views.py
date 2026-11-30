@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from django.contrib import messages
 from django.conf import settings
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -49,6 +50,17 @@ def marcar_todas_leidas(request):
         usuario=request.user,
         leida=False,
     ).update(leida=True)
+    return redirect('notificaciones:lista')
+
+
+@login_required
+@require_POST
+def limpiar_notificaciones(request):
+    Notificacion.objects.filter(usuario=request.user).delete()
+    messages.success(
+        request,
+        'Todas las notificaciones han sido eliminadas.',
+    )
     return redirect('notificaciones:lista')
 
 

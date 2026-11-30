@@ -9,10 +9,29 @@
 
 .notifications-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--ds-space-4);
+}
+
+.notifications-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin-left: auto;
+}
+
+.notifications-header-actions form {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+
+.notifications-header-actions button {
+  width: auto;
 }
 
 .notifications-header h1 {
@@ -33,6 +52,19 @@
 
 .notifications-header form button[type="submit"] {
   width: auto;
+}
+
+.notifications-message {
+  padding: var(--ds-space-4);
+  border-left: 4px solid var(--ds-color-success);
+  background: var(--ds-color-success-surface);
+  color: var(--ds-color-text);
+}
+
+.notifications-message--error,
+.notifications-message--warning {
+  border-left-color: var(--ds-color-danger);
+  background: var(--ds-color-danger-surface);
 }
 
 .notifications-filter {
@@ -186,6 +218,16 @@
 
   .notifications-filter {
     align-items: stretch;
+  }
+
+  .notifications-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .notifications-header-actions form,
+  .notifications-header-actions button {
+    max-width: 100%;
   }
 
   .notifications-filter > .ds-button,

@@ -197,6 +197,64 @@ class NotificacionViewsTests(TestCase):
         self.assertTrue(self.own_unread.leida)
         self.assertFalse(self.foreign_unread.leida)
 
+    def test_clear_notifications_deletes_only_current_users_and_shows_message(self):
+        response = self.client.post(
+            reverse('notificaciones:limpiar_notificaciones'),
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('notificaciones:lista'),
+            fetch_redirect_response=False,
+        )
+        self.assertFalse(
+            Notificacion.objects.filter(usuario=self.user).exists(),
+        )
+        self.assertTrue(
+            Notificacion.objects.filter(pk=self.foreign_unread.pk).exists(),
+        )
+
+        response = self.client.get(reverse('notificaciones:lista'))
+        self.assertContains(
+            response,
+            'Todas las notificaciones han sido eliminadas.',
+        )
+
+    def test_clear_notifications_requires_post(self):
+        response = self.client.get(
+            reverse('notificaciones:limpiar_notificaciones'),
+        )
+
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(
+            Notificacion.objects.filter(usuario=self.user).exists(),
+        )
+
+    def test_clear_notifications_requires_authentication(self):
+        self.client.logout()
+
+        response = self.client.post(
+            reverse('notificaciones:limpiar_notificaciones'),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            Notificacion.objects.filter(usuario=self.user).exists(),
+        )
+
+    def test_list_renders_clear_all_form_with_confirmation(self):
+        response = self.client.get(reverse('notificaciones:lista'))
+
+        self.assertContains(
+            response,
+            reverse('notificaciones:limpiar_notificaciones'),
+        )
+        self.assertContains(response, 'Limpiar todo')
+        self.assertContains(
+            response,
+            'Esta acción no se puede deshacer.',
+        )
+
 
 class NotificacionPushTests(TestCase):
     def test_client_notification_replaces_unsafe_destination(self):
