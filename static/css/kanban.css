@@ -183,18 +183,49 @@
   background: #eff6ff;
 }
 
+.calendar-container .fc .fc-daygrid-block-event,
 .calendar-container .fc .fc-daygrid-event {
+  display: block;
   max-width: calc(100% - 6px);
   margin: 2px 3px;
   overflow: hidden;
-  border: 0;
-  border-radius: 0.35rem;
+  border: 0 !important;
+  border-radius: 0.35rem !important;
+  color: #fff !important;
 }
 
-.calendar-container .fc .fc-event-main {
+.calendar-container .fc .fc-daygrid-block-event .fc-event-main,
+.calendar-container .fc .fc-daygrid-event .fc-event-main {
   min-width: 0;
   overflow: hidden;
+  color: #fff !important;
   padding: 0.2rem 0.3rem;
+}
+
+.calendar-container .fc .fc-event--in-progress {
+  background-color: #2563eb !important;
+  border-color: #2563eb !important;
+}
+
+.calendar-container .fc .fc-event--completed {
+  background-color: #16a34a !important;
+  border-color: #16a34a !important;
+}
+
+.calendar-container .fc .fc-event--preventivo {
+  background-color: #7c3aed !important;
+  border-color: #7c3aed !important;
+}
+
+.calendar-container .fc .fc-event--review {
+  background-color: #f59e0b !important;
+  border-color: #f59e0b !important;
+}
+
+.calendar-container .fc .fc-event--requested,
+.calendar-container .fc .fc-event--default {
+  background-color: #64748b !important;
+  border-color: #64748b !important;
 }
 
 .calendar-container .fc-event-custom {

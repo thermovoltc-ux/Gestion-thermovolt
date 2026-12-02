@@ -31,6 +31,25 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         };
 
+        const getEventClassName = (estado, tipo) => {
+            if (tipo === 'preventivo') {
+                return 'fc-event--preventivo';
+            }
+
+            switch (estado) {
+                case 'en proceso':
+                    return 'fc-event--in-progress';
+                case 'finalizada':
+                    return 'fc-event--completed';
+                case 'en revision':
+                    return 'fc-event--review';
+                case 'solicitado':
+                    return 'fc-event--requested';
+                default:
+                    return 'fc-event--default';
+            }
+        };
+
         const capitalizeStatus = (estado) => {
             if (!estado) return '';
             return estado
@@ -49,6 +68,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 id: tipo === 'preventivo' ? `preventivo-${solicitud.tarea_id}` : solicitud.consecutivo,
                 title: tipo === 'preventivo' ? `Preventivo #${solicitud.tarea_id}` : `OT-${solicitud.consecutivo}`,
                 start: solicitud.fecha,
+                classNames: [getEventClassName(solicitud.estado, tipo)],
                 backgroundColor: color,
                 borderColor: color,
                 textColor: '#ffffff',
@@ -73,13 +93,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 month: 'long',
                 year: 'numeric'
             },
+            eventDisplay: 'block',
             displayEventTime: true,
             eventTimeFormat: {
                 hour: '2-digit',
                 minute: '2-digit',
                 hour12: false
             },
-            dayMaxEvents: true,
+            dayMaxEvents: false,
             events: events,
             eventContent: function(info) {
                 const statusText = info.event.extendedProps.statusLabel;
