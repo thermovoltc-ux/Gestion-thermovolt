@@ -19,6 +19,15 @@ window.drag = drag;
 window.drop = drop;
 window.dropDesktop = dropDesktop;
 
+function resetDragStyles(card) {
+    card.style.position = '';
+    card.style.top = '';
+    card.style.left = '';
+    card.style.transform = '';
+    card.style.zIndex = '';
+    card.style.width = '';
+}
+
 // Touch support for mobile
 let draggedElement = null;
 
@@ -38,6 +47,7 @@ function touchMove(event) {
 
 function touchEnd(event) {
     if (draggedElement) {
+        resetDragStyles(draggedElement);
         draggedElement.style.opacity = '1';
         const touch = event.changedTouches[0];
         const dropTarget = document.elementFromPoint(touch.clientX, touch.clientY);
@@ -84,6 +94,8 @@ function dropDesktop(event) {
     event.preventDefault();
     const data = event.dataTransfer.getData("text/plain");
     const card = document.getElementById(data);
+    if (!card) return;
+    resetDragStyles(card);
     const column = event.target.closest('.kanban-column');
 
     if (column) {
@@ -116,6 +128,8 @@ function drop(event) {
     event.preventDefault();
     const data = event.dataTransfer.getData("text/plain");
     const card = document.getElementById(data);
+    if (!card) return;
+    resetDragStyles(card);
     const column = event.target.closest('.kanban-column');
 
     if (column) {
@@ -351,4 +365,8 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('touchstart', touchStart, { passive: false });
     document.addEventListener('touchmove', touchMove, { passive: false });
     document.addEventListener('touchend', touchEnd, { passive: false });
+    document.addEventListener('dragend', function(event) {
+        const card = event.target.closest('.kanban-card');
+        if (card) resetDragStyles(card);
+    });
 });
