@@ -6,10 +6,11 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'dist/gestion_ot.bundle.css' %}">
-<link rel="stylesheet" href="{% static 'css/kanban.css' %}?v=20261202">
+<link rel="stylesheet" href="{% static 'css/kanban.css' %}?v=20261202-toolbar">
 {% endblock %}
 
 {% block content %}
+<header class="kanban-page-header">
 <h1 class="ot-title">Gestión de OT's</h1>
 
 {% if filter_label %}
@@ -19,24 +20,24 @@
     </div>
 {% endif %}
 
-<div class="view-buttons-container">
-    <div class="view-buttons">
-        <button id="kanbanButton" class="view-button" title="Tablero">
-            <ion-icon name="grid-outline"></ion-icon>
+<div class="kanban-toolbar">
+    <div class="view-buttons" role="group" aria-label="Cambiar vista">
+        <button id="kanbanButton" class="view-button" type="button" title="Tablero" aria-label="Vista de tablero">
+            <ion-icon name="grid-outline" aria-hidden="true"></ion-icon>
         </button>
-        <button id="calendarButton" class="view-button" title="Calendario">
-            <ion-icon name="calendar-outline"></ion-icon>
+        <button id="calendarButton" class="view-button" type="button" title="Calendario" aria-label="Vista de calendario">
+            <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
         </button>
-        <button id="listButton" class="view-button" title="Lista">
-            <ion-icon name="list-outline"></ion-icon>
+        <button id="listButton" class="view-button" type="button" title="Lista" aria-label="Vista de lista">
+            <ion-icon name="list-outline" aria-hidden="true"></ion-icon>
         </button>
     </div>
-    <!-- Botón de filtro (derecha) -->
-    <button class="filter-button" title="Filtrar" onclick="toggleFilterSidebar()" aria-expanded="false" aria-controls="filter-sidebar">
-        <ion-icon name="funnel-outline"></ion-icon>
+    <button class="filter-button" type="button" title="Filtrar" aria-label="Filtrar" onclick="toggleFilterSidebar()" aria-expanded="false" aria-controls="filter-sidebar">
+        <ion-icon name="funnel-outline" aria-hidden="true"></ion-icon>
         <span class="filter-indicator" id="filterIndicator" style="display: none;"></span> <!-- Indicador del filtro aplicado -->
     </button>
 </div>
+</header>
 
 <!-- Barra lateral de filtros -->
 <div id="filter-sidebar" class="filter-sidebar">
