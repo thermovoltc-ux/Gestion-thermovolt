@@ -12,18 +12,22 @@ document.addEventListener('DOMContentLoaded', function () {
     if (calendarEl) {
         const events = [];
 
-        const getEventColor = (estado) => {
+        const getEventColor = (estado, tipo) => {
+            if (tipo === 'preventivo') {
+                return '#7c3aed';
+            }
+
             switch (estado) {
                 case 'solicitado':
-                    return '#6c757d';
+                    return '#64748b';
                 case 'en proceso':
-                    return '#fd7e14';
+                    return '#2563eb';
                 case 'en revision':
-                    return '#0d6efd';
+                    return '#f59e0b';
                 case 'finalizada':
-                    return '#198754';
+                    return '#16a34a';
                 default:
-                    return '#212529';
+                    return '#64748b';
             }
         };
 
@@ -32,22 +36,25 @@ document.addEventListener('DOMContentLoaded', function () {
             return estado
                 .toString()
                 .toLowerCase()
+                .replace(/_/g, ' ')
                 .split(' ')
                 .map(word => word.charAt(0).toUpperCase() + word.slice(1))
                 .join(' ');
         };
 
         for (let solicitud of solicitudes) {
-            const color = getEventColor(solicitud.estado);
+            const tipo = solicitud.tipo || 'ot';
+            const color = getEventColor(solicitud.estado, tipo);
             events.push({
-                id: solicitud.consecutivo,
-                title: `OT ${solicitud.consecutivo}`,
-                start: solicitud.fecha_creacion,
+                id: tipo === 'preventivo' ? `preventivo-${solicitud.tarea_id}` : solicitud.consecutivo,
+                title: tipo === 'preventivo' ? `Preventivo #${solicitud.tarea_id}` : `OT-${solicitud.consecutivo}`,
+                start: solicitud.fecha,
                 backgroundColor: color,
                 borderColor: color,
                 textColor: '#ffffff',
                 extendedProps: {
                     ...solicitud,
+                    tipo,
                     statusLabel: capitalizeStatus(solicitud.estado)
                 }
             });
@@ -55,11 +62,42 @@ document.addEventListener('DOMContentLoaded', function () {
 
         calendar = new FullCalendar.Calendar(calendarEl, {
             initialView: 'dayGridMonth',
+            headerToolbar: {
+                left: 'title',
+                right: 'prev,next today'
+            },
+            buttonText: {
+                today: 'Hoy'
+            },
+            titleFormat: {
+                month: 'long',
+                year: 'numeric'
+            },
+            displayEventTime: true,
+            eventTimeFormat: {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+            },
+            dayMaxEvents: true,
             events: events,
             eventContent: function(info) {
                 const statusText = info.event.extendedProps.statusLabel;
+                const isPreventivo = info.event.extendedProps.tipo === 'preventivo';
                 const container = document.createElement('div');
-                container.className = 'fc-event-custom';
+                container.className = `fc-event-custom${isPreventivo ? ' fc-event-custom--preventivo' : ''}`;
+
+                if (info.timeText) {
+                    const time = document.createElement('span');
+                    time.className = 'fc-event-custom-time';
+                    time.textContent = info.timeText;
+                    container.appendChild(time);
+
+                    const separator = document.createElement('span');
+                    separator.className = 'fc-event-custom-separator';
+                    separator.textContent = '-';
+                    container.appendChild(separator);
+                }
 
                 const title = document.createElement('div');
                 title.className = 'fc-event-custom-title';
@@ -76,6 +114,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 return { domNodes: [container] };
             },
             eventClick: function(info) {
+                if (info.event.extendedProps.tipo === 'preventivo') {
+                    if (typeof window.openPreventivoModalForDragDrop === 'function') {
+                        window.openPreventivoModalForDragDrop(info.event.extendedProps.tarea_id);
+                    }
+                    return;
+                }
+
                 if (typeof window.openSolicitudModal === 'function') {
                     window.openSolicitudModal(info.event.extendedProps.consecutivo);
                 }

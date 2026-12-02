@@ -6,7 +6,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'dist/gestion_ot.bundle.css' %}">
-<link rel="stylesheet" href="{% static 'css/kanban.css' %}?v=20261202-toolbar">
+<link rel="stylesheet" href="{% static 'css/kanban.css' %}?v=20261202-calendar">
 {% endblock %}
 
 {% block content %}
@@ -293,10 +293,18 @@
     <div id="calendar" data-events='[
         {% for ot in ordenes_trabajo %}
             {
+                "tipo": "ot",
                 "consecutivo": "{{ ot.solicitud.consecutivo }}",
-                "fecha_creacion": "{{ ot.fecha_actividad|default:ot.solicitud.fecha_creacion|date:'Y-m-d' }}",
-                "estado": "{{ ot.estado.nombre }}"
-                
+                "fecha": "{{ ot.fecha_actividad|default:ot.solicitud.fecha_creacion|date:'c' }}",
+                "estado": "{{ ot.estado.nombre|escapejs }}"
+            }{% if not forloop.last or tareas_mantenimiento %},{% endif %}
+        {% endfor %}
+        {% for tarea in tareas_mantenimiento %}
+            {
+                "tipo": "preventivo",
+                "tarea_id": "{{ tarea.id }}",
+                "fecha": "{{ tarea.fecha_programada|date:'Y-m-d' }}",
+                "estado": "{{ tarea.estado|escapejs }}"
             }{% if not forloop.last %},{% endif %}
         {% endfor %}
     ]'></div>

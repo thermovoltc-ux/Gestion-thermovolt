@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone as datetime_timezone
 from decimal import Decimal
 from io import BytesIO
 from io import StringIO
+from html.parser import HTMLParser
 import json
 import os
 from types import SimpleNamespace
@@ -532,6 +533,18 @@ class GestionOtFilterRegressionTests(TestCase):
         )
         response = self.client.get(reverse('gestion_ot'))
 
+        class CalendarEventsParser(HTMLParser):
+            events = None
+
+            def handle_starttag(self, tag, attrs):
+                attributes = dict(attrs)
+                if tag == 'div' and attributes.get('id') == 'calendar':
+                    self.events = json.loads(attributes['data-events'])
+
+        calendar_parser = CalendarEventsParser()
+        calendar_parser.feed(response.content.decode())
+        events_by_type = {event['tipo']: event for event in calendar_parser.events}
+
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'kanban-column-heading')
         self.assertContains(response, 'data-kanban-count')
@@ -547,6 +560,9 @@ class GestionOtFilterRegressionTests(TestCase):
         self.assertContains(response, 'card-badge-preventivo')
         self.assertContains(response, 'ondragstart="drag(event)"')
         self.assertContains(response, 'onmouseup="endClick(event,')
+        self.assertEqual(set(events_by_type), {'ot', 'preventivo'})
+        self.assertIn('T', events_by_type['ot']['fecha'])
+        self.assertEqual(events_by_type['preventivo']['fecha'], timezone.localdate().isoformat())
 
     def test_kanban_filters_by_ubicacion_and_keeps_older_unresolved_ots_by_default(self):
         response = self.client.get(reverse('gestion_ot'), {'ubicacion_id': self.ubicacion_a.id})
