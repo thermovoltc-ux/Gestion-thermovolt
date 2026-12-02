@@ -6,6 +6,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'dist/gestion_ot.bundle.css' %}">
+<link rel="stylesheet" href="{% static 'css/kanban.css' %}?v=20261202">
 {% endblock %}
 
 {% block content %}
@@ -67,7 +68,10 @@
 
 <div class="kanban-container">
     <div class="kanban-column" id="solicitudes" ondrop="drop(event)" ondragover="allowDrop(event)">
-        <h2>Solicitudes y Preventivos</h2>
+        <h2 class="kanban-column-heading">
+            <span class="kanban-column-title"><ion-icon name="file-tray-stacked-outline" aria-hidden="true"></ion-icon>Solicitudes y Preventivos</span>
+            <span class="kanban-count" data-kanban-count aria-label="Cantidad de tarjetas">0</span>
+        </h2>
         <div class="kanban-content">
             <!-- Solicitudes correctivas -->
             {% for solicitud in solicitudes %}
@@ -78,10 +82,22 @@
                     data-descripcion="{{ solicitud.descripcion_problema }}"
                     data-fecha-creacion="{{ solicitud.fecha_creacion }}"
                     data-estado="{{ solicitud.estado.nombre }}">
-                    <h3>Solicitud 00{{ solicitud.consecutivo }}</h3>
-                    <h4>Ubicacion: {{ solicitud.ubicacion_nombre }}</h4>
-                    <p>{{ solicitud.descripcion_problema|slice:":50" }}...</p>
-                    <small>{{ solicitud.fecha_creacion|date:"d/m/Y H:i" }}</small>
+                        <div class="kanban-card-heading">
+                            <span class="kanban-card-reference">Solicitud 00{{ solicitud.consecutivo }}</span>
+                        </div>
+                        <div class="kanban-card-assignee kanban-card-assignee--unassigned">
+                            <span class="kanban-avatar" aria-hidden="true">—</span>
+                            <span>Sin técnico asignado</span>
+                        </div>
+                        <div class="kanban-card-location">
+                            <span class="kanban-card-label">Ubicación</span>
+                            <span>{{ solicitud.ubicacion_nombre|default:"No especificada" }}</span>
+                        </div>
+                        <p class="kanban-card-description" title="{{ solicitud.descripcion_problema }}">{{ solicitud.descripcion_problema|truncatechars:120 }}</p>
+                        <div class="kanban-card-footer">
+                            <span class="kanban-card-date"><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ solicitud.fecha_creacion|date:"d/m/Y H:i" }}</span>
+                            <span class="kanban-card-open" aria-hidden="true"><ion-icon name="arrow-forward-outline"></ion-icon></span>
+                        </div>
                     </div>
                 {% endif %}
             {% endfor %}
@@ -90,18 +106,26 @@
             {% for tarea in tareas_mantenimiento %}
                 {% if tarea.estado == 'pendiente' %}
                     <div class="kanban-card kanban-card-preventivo" id="tarea-{{ tarea.id }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, 'tarea-{{ tarea.id }}')" data-tarea-id="{{ tarea.id }}" data-plan-nombre="{{ tarea.plan.nombre|escape }}" data-equipo-nombre="{{ tarea.plan.equipo.display_label|escape }}" data-actividad-nombre="{{ tarea.actividad.nombre|default:''|escape }}" data-fecha-programada="{{ tarea.fecha_programada|date:'Y-m-d' }}" data-observaciones="{{ tarea.observaciones|default:''|escape }}" data-estado="{{ tarea.estado }}" data-tecnico="{% if tarea.tecnico %}{{ tarea.tecnico.username|escape }}{% endif %}">
-                        <div class="card-badge-preventivo">
-                            🔧 PREVENTIVO
+                        <div class="kanban-card-heading">
+                            <span class="card-badge-preventivo"><ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>Preventivo</span>
+                            <span class="kanban-card-reference">Tarea #{{ tarea.id }}</span>
                         </div>
-                        <h3>{{ tarea.plan.nombre }}</h3>
-                        <h4>Equipo: {{ tarea.plan.equipo.display_label }}</h4>
+                        <h3 class="kanban-card-title">{{ tarea.plan.nombre }}</h3>
+                        <div class="kanban-card-assignee{% if not tarea.tecnico %} kanban-card-assignee--unassigned{% endif %}">
+                            <span class="kanban-avatar" aria-hidden="true">{% if tarea.tecnico %}{{ tarea.tecnico.first_name|default:tarea.tecnico.username|slice:":1"|upper }}{% else %}—{% endif %}</span>
+                            <span>{% if tarea.tecnico %}Asignada a {{ tarea.tecnico.first_name|default:tarea.tecnico.username }}{% else %}Sin técnico asignado{% endif %}</span>
+                        </div>
+                        <div class="kanban-card-location">
+                            <span class="kanban-card-label">Equipo</span>
+                            <span>{{ tarea.plan.equipo.display_label }}</span>
+                        </div>
                         {% if tarea.actividad %}
-                            <p>{{ tarea.actividad.nombre|truncatewords:10 }}</p>
+                            <p class="kanban-card-description" title="{{ tarea.actividad.nombre }}">{{ tarea.actividad.nombre|truncatechars:120 }}</p>
                         {% endif %}
-                        <small>Programado: {{ tarea.fecha_programada|date:"d/m/Y" }}</small>
-                        {% if tarea.tecnico %}
-                            <small style="display: block; color: #666; margin-top: 5px;">Técnico: {{ tarea.tecnico.first_name }}</small>
-                        {% endif %}
+                        <div class="kanban-card-footer">
+                            <span class="kanban-card-date"><ion-icon name="time-outline" aria-hidden="true"></ion-icon>Programado {{ tarea.fecha_programada|date:"d/m/Y" }}</span>
+                            <span class="kanban-card-open" aria-hidden="true"><ion-icon name="arrow-forward-outline"></ion-icon></span>
+                        </div>
                     </div>
                 {% endif %}
             {% endfor %}
@@ -109,7 +133,10 @@
     </div>
 
     <div class="kanban-column" id="ot_en_proceso" ondrop="drop(event)" ondragover="allowDrop(event)">
-        <h2>OT en Proceso</h2>
+        <h2 class="kanban-column-heading">
+            <span class="kanban-column-title"><ion-icon name="time-outline" aria-hidden="true"></ion-icon>OT en Proceso</span>
+            <span class="kanban-count" data-kanban-count aria-label="Cantidad de tarjetas">0</span>
+        </h2>
         <div class="kanban-content">
             {% for ot in ordenes_trabajo %}
                 {% if ot.estado.nombre == 'en proceso' %}
@@ -119,10 +146,22 @@
                     data-descripcion="{{ ot.solicitud.descripcion_problema }}"
                     data-fecha-creacion="{{ ot.solicitud.fecha_creacion }}"
                     data-estado="{{ ot.estado.nombre }}">
-                    <h3>Solicitud 00{{ ot.solicitud.consecutivo }}</h3>
-                    <h4>Ubicacion: {{ ot.solicitud.ubicacion_nombre }}</h4>
-                    <p>{{ ot.solicitud.descripcion_problema|slice:":50" }}...</p>
-                    <small>{{ ot.solicitud.fecha_creacion|date:"d/m/Y H:i" }}</small>
+                        <div class="kanban-card-heading">
+                            <span class="kanban-card-reference">Solicitud 00{{ ot.solicitud.consecutivo }}</span>
+                        </div>
+                        <div class="kanban-card-assignee{% if not ot.tecnico_asignado %} kanban-card-assignee--unassigned{% endif %}">
+                            <span class="kanban-avatar" aria-hidden="true">{% if ot.tecnico_asignado %}{{ ot.tecnico_asignado|slice:":1"|upper }}{% else %}—{% endif %}</span>
+                            <span>{% if ot.tecnico_asignado %}Asignada a {{ ot.tecnico_asignado }}{% else %}Sin técnico asignado{% endif %}</span>
+                        </div>
+                        <div class="kanban-card-location">
+                            <span class="kanban-card-label">Ubicación</span>
+                            <span>{{ ot.solicitud.ubicacion_nombre|default:"No especificada" }}</span>
+                        </div>
+                        <p class="kanban-card-description" title="{{ ot.solicitud.descripcion_problema }}">{{ ot.solicitud.descripcion_problema|truncatechars:120 }}</p>
+                        <div class="kanban-card-footer">
+                            <span class="kanban-card-date"><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ ot.fecha_actividad|default:ot.solicitud.fecha_creacion|date:"d/m/Y H:i" }}</span>
+                            <span class="kanban-card-open" aria-hidden="true"><ion-icon name="arrow-forward-outline"></ion-icon></span>
+                        </div>
                     </div>
                 {% endif %}
             {% endfor %}
@@ -131,18 +170,26 @@
             {% for tarea in tareas_mantenimiento %}
                 {% if tarea.estado == 'en_progreso' %}
                     <div class="kanban-card kanban-card-preventivo" id="tarea-{{ tarea.id }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, 'tarea-{{ tarea.id }}')" data-tarea-id="{{ tarea.id }}" data-plan-nombre="{{ tarea.plan.nombre|escape }}" data-equipo-nombre="{{ tarea.plan.equipo.display_label|escape }}" data-actividad-nombre="{{ tarea.actividad.nombre|default:''|escape }}" data-fecha-programada="{{ tarea.fecha_programada|date:'Y-m-d' }}" data-observaciones="{{ tarea.observaciones|default:''|escape }}" data-estado="{{ tarea.estado }}" data-tecnico="{% if tarea.tecnico %}{{ tarea.tecnico.username|escape }}{% endif %}">
-                        <div class="card-badge-preventivo">
-                            🔧 PREVENTIVO
+                        <div class="kanban-card-heading">
+                            <span class="card-badge-preventivo"><ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>Preventivo</span>
+                            <span class="kanban-card-reference">Tarea #{{ tarea.id }}</span>
                         </div>
-                        <h3>{{ tarea.plan.nombre }}</h3>
-                        <h4>Equipo: {{ tarea.plan.equipo.display_label }}</h4>
+                        <h3 class="kanban-card-title">{{ tarea.plan.nombre }}</h3>
+                        <div class="kanban-card-assignee{% if not tarea.tecnico %} kanban-card-assignee--unassigned{% endif %}">
+                            <span class="kanban-avatar" aria-hidden="true">{% if tarea.tecnico %}{{ tarea.tecnico.first_name|default:tarea.tecnico.username|slice:":1"|upper }}{% else %}—{% endif %}</span>
+                            <span>{% if tarea.tecnico %}Asignada a {{ tarea.tecnico.first_name|default:tarea.tecnico.username }}{% else %}Sin técnico asignado{% endif %}</span>
+                        </div>
+                        <div class="kanban-card-location">
+                            <span class="kanban-card-label">Equipo</span>
+                            <span>{{ tarea.plan.equipo.display_label }}</span>
+                        </div>
                         {% if tarea.actividad %}
-                            <p>{{ tarea.actividad.nombre|truncatewords:10 }}</p>
+                            <p class="kanban-card-description" title="{{ tarea.actividad.nombre }}">{{ tarea.actividad.nombre|truncatechars:120 }}</p>
                         {% endif %}
-                        <small>Programado: {{ tarea.fecha_programada|date:"d/m/Y" }}</small>
-                        {% if tarea.tecnico %}
-                            <small style="display: block; color: #666; margin-top: 5px;">Técnico: {{ tarea.tecnico.first_name }}</small>
-                        {% endif %}
+                        <div class="kanban-card-footer">
+                            <span class="kanban-card-date"><ion-icon name="time-outline" aria-hidden="true"></ion-icon>Programado {{ tarea.fecha_programada|date:"d/m/Y" }}</span>
+                            <span class="kanban-card-open" aria-hidden="true"><ion-icon name="arrow-forward-outline"></ion-icon></span>
+                        </div>
                     </div>
                 {% endif %}
             {% endfor %}
@@ -150,7 +197,10 @@
     </div>
 
     <div class="kanban-column" id="ot_en_revision" ondrop="drop(event)" ondragover="allowDrop(event)">
-        <h2>OT en Revisión</h2>
+        <h2 class="kanban-column-heading">
+            <span class="kanban-column-title"><ion-icon name="eye-outline" aria-hidden="true"></ion-icon>OT en Revisión</span>
+            <span class="kanban-count" data-kanban-count aria-label="Cantidad de tarjetas">0</span>
+        </h2>
         <div class="kanban-content">
             {% for ot in ordenes_trabajo %}
                 {% if ot.estado.nombre == 'en revision' %}
@@ -160,10 +210,22 @@
                          data-descripcion="{{ ot.solicitud.descripcion_problema }}"
                          data-fecha-creacion="{{ ot.solicitud.fecha_creacion }}"
                          data-estado="{{ ot.estado.nombre }}">
-                        <h3>Solicitud 00{{ ot.solicitud.consecutivo }}</h3>
-                        <h4>Ubicacion: {{ ot.solicitud.ubicacion_nombre }}</h4>
-                        <p>{{ ot.solicitud.descripcion_problema|slice:":50" }}...</p>
-                        <small>{{ ot.solicitud.fecha_creacion|date:"d/m/Y H:i" }}</small>
+                        <div class="kanban-card-heading">
+                            <span class="kanban-card-reference">Solicitud 00{{ ot.solicitud.consecutivo }}</span>
+                        </div>
+                        <div class="kanban-card-assignee{% if not ot.tecnico_asignado %} kanban-card-assignee--unassigned{% endif %}">
+                            <span class="kanban-avatar" aria-hidden="true">{% if ot.tecnico_asignado %}{{ ot.tecnico_asignado|slice:":1"|upper }}{% else %}—{% endif %}</span>
+                            <span>{% if ot.tecnico_asignado %}Asignada a {{ ot.tecnico_asignado }}{% else %}Sin técnico asignado{% endif %}</span>
+                        </div>
+                        <div class="kanban-card-location">
+                            <span class="kanban-card-label">Ubicación</span>
+                            <span>{{ ot.solicitud.ubicacion_nombre|default:"No especificada" }}</span>
+                        </div>
+                        <p class="kanban-card-description" title="{{ ot.solicitud.descripcion_problema }}">{{ ot.solicitud.descripcion_problema|truncatechars:120 }}</p>
+                        <div class="kanban-card-footer">
+                            <span class="kanban-card-date"><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ ot.fecha_actividad|default:ot.solicitud.fecha_creacion|date:"d/m/Y H:i" }}</span>
+                            <span class="kanban-card-open" aria-hidden="true"><ion-icon name="arrow-forward-outline"></ion-icon></span>
+                        </div>
                     </div>
                 {% endif %}
             {% endfor %}
@@ -171,7 +233,10 @@
     </div>
 
     <div class="kanban-column" id="ot_finalizada" ondrop="drop(event)" ondragover="allowDrop(event)">
-        <h2>OT Finalizada</h2>
+        <h2 class="kanban-column-heading">
+            <span class="kanban-column-title"><ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>OT Finalizada</span>
+            <span class="kanban-count" data-kanban-count aria-label="Cantidad de tarjetas">0</span>
+        </h2>
         <div class="kanban-content">
             {% for ot in ordenes_trabajo %}
                 {% if ot.estado.nombre == 'finalizada' %}
@@ -181,16 +246,47 @@
                          data-descripcion="{{ ot.solicitud.descripcion_problema }}"
                          data-fecha-creacion="{{ ot.solicitud.fecha_creacion }}"
                          data-estado="{{ ot.estado.nombre }}">
-                        <h3>Solicitud 00{{ ot.solicitud.consecutivo }}</h3>
-                        <h4>Ubicacion: {{ ot.solicitud.ubicacion_nombre }}</h4>
-                        <p>{{ ot.solicitud.descripcion_problema|slice:":50" }}...</p>
-                        <small>{{ ot.solicitud.fecha_creacion|date:"d/m/Y H:i" }}</small>
+                        <div class="kanban-card-heading">
+                            <span class="kanban-card-reference">Solicitud 00{{ ot.solicitud.consecutivo }}</span>
+                        </div>
+                        <div class="kanban-card-assignee{% if not ot.tecnico_asignado %} kanban-card-assignee--unassigned{% endif %}">
+                            <span class="kanban-avatar" aria-hidden="true">{% if ot.tecnico_asignado %}{{ ot.tecnico_asignado|slice:":1"|upper }}{% else %}—{% endif %}</span>
+                            <span>{% if ot.tecnico_asignado %}Asignada a {{ ot.tecnico_asignado }}{% else %}Sin técnico asignado{% endif %}</span>
+                        </div>
+                        <div class="kanban-card-location">
+                            <span class="kanban-card-label">Ubicación</span>
+                            <span>{{ ot.solicitud.ubicacion_nombre|default:"No especificada" }}</span>
+                        </div>
+                        <p class="kanban-card-description" title="{{ ot.solicitud.descripcion_problema }}">{{ ot.solicitud.descripcion_problema|truncatechars:120 }}</p>
+                        <div class="kanban-card-footer">
+                            <span class="kanban-card-date"><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ ot.fecha_actividad|default:ot.solicitud.fecha_creacion|date:"d/m/Y H:i" }}</span>
+                            <span class="kanban-card-open" aria-hidden="true"><ion-icon name="arrow-forward-outline"></ion-icon></span>
+                        </div>
                     </div>
                 {% endif %}
             {% endfor %}
         </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const columns = document.querySelectorAll('.kanban-column');
+        const updateCounts = function () {
+            columns.forEach(function (column) {
+                const count = column.querySelectorAll('.kanban-content > .kanban-card').length;
+                const badge = column.querySelector('[data-kanban-count]');
+                if (badge) badge.textContent = count;
+            });
+        };
+        updateCounts();
+        const observer = new MutationObserver(updateCounts);
+        columns.forEach(function (column) {
+            const content = column.querySelector('.kanban-content');
+            if (content) observer.observe(content, { childList: true });
+        });
+    });
+</script>
 
 <div class="calendar-container" style="display: none;">
     <div id="calendar" data-events='[

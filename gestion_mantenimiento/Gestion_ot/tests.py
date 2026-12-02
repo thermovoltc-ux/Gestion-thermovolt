@@ -510,6 +510,42 @@ class GestionOtFilterRegressionTests(TestCase):
             fecha_actividad=fecha_creacion,
         )
 
+    def test_kanban_renders_compact_card_metadata_and_live_column_counts(self):
+        estado_en_proceso, _ = Estado.objects.get_or_create(nombre='en proceso')
+        self._crear_ot(
+            'Trabajo de prueba con tarjeta compacta',
+            self.ubicacion_a,
+            self.equipo_a,
+            estado_en_proceso,
+            timezone.now(),
+        )
+        plan = PlanMantenimiento.objects.create(
+            equipo=self.equipo_a,
+            nombre='Plan preventivo compacto',
+            fecha_inicio=timezone.localdate(),
+        )
+        TareaMantenimiento.objects.create(
+            plan=plan,
+            fecha_programada=timezone.localdate(),
+            estado='pendiente',
+            tecnico=self.user,
+        )
+        response = self.client.get(reverse('gestion_ot'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'kanban-column-heading')
+        self.assertContains(response, 'data-kanban-count')
+        self.assertContains(response, 'kanban-card-assignee')
+        self.assertContains(response, 'Asignada a Tecnico filtro')
+        self.assertContains(response, 'kanban-card-location')
+        self.assertContains(response, 'kanban-card-description')
+        self.assertContains(response, 'kanban-card-date')
+        self.assertContains(response, 'css/kanban.css')
+        self.assertContains(response, 'Plan preventivo compacto')
+        self.assertContains(response, 'card-badge-preventivo')
+        self.assertContains(response, 'ondragstart="drag(event)"')
+        self.assertContains(response, 'onmouseup="endClick(event,')
+
     def test_kanban_filters_by_ubicacion_and_keeps_older_unresolved_ots_by_default(self):
         response = self.client.get(reverse('gestion_ot'), {'ubicacion_id': self.ubicacion_a.id})
 
