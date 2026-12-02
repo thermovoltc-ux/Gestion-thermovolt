@@ -276,7 +276,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function toggleFilterSidebar() {
         const filterSidebar = document.getElementById('filter-sidebar');
-        filterSidebar.classList.toggle('visible');
+        const isVisible = filterSidebar.classList.toggle('visible');
+        const filterButton = document.querySelector('.filter-button');
+        if (filterButton) {
+            filterButton.setAttribute('aria-expanded', String(isVisible));
+        }
     }
 
     window.toggleFilterSidebar = toggleFilterSidebar;
@@ -296,6 +300,23 @@ document.addEventListener('DOMContentLoaded', function () {
             ? event.currentTarget
             : document.getElementById('filter-form');
         if (!filterForm) return;
+
+        const locationInput = filterForm.querySelector('#ubicacion-search');
+        const locationIdInput = filterForm.querySelector('#ubicacion_id');
+        if (locationInput && locationIdInput) {
+            const locationName = locationInput.value.trim().toLocaleLowerCase();
+            const selectedLocation = Array.from(filterForm.querySelectorAll('#ubicaciones-list option'))
+                .find(option => option.value.trim().toLocaleLowerCase() === locationName);
+
+            if (locationName && !selectedLocation) {
+                locationInput.setCustomValidity('Selecciona una ubicación de la lista.');
+                locationInput.reportValidity();
+                return;
+            }
+
+            locationInput.setCustomValidity('');
+            locationIdInput.value = selectedLocation ? selectedLocation.dataset.id : '';
+        }
 
         const formData = new FormData(filterForm);
         const params = new URLSearchParams();
@@ -327,10 +348,21 @@ document.addEventListener('DOMContentLoaded', function () {
         filterForm.addEventListener('submit', handleFilterFormSubmit);
     }
 
+    const locationSearchInput = document.getElementById('ubicacion-search');
+    if (locationSearchInput) {
+        locationSearchInput.addEventListener('input', function () {
+            locationSearchInput.setCustomValidity('');
+        });
+    }
+
     window.onclick = function (event) {
         const filterSidebar = document.getElementById('filter-sidebar');
         if (!event.target.matches('.filter-button') && !filterSidebar.contains(event.target)) {
             filterSidebar.classList.remove('visible');
+            const filterButton = document.querySelector('.filter-button');
+            if (filterButton) {
+                filterButton.setAttribute('aria-expanded', 'false');
+            }
         }
         var modal = document.getElementById('myModal');
         if (modal && !modal.contains(event.target)) {

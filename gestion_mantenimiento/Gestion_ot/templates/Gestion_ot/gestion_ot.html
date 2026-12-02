@@ -6,7 +6,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'dist/gestion_ot.bundle.css' %}">
-<link rel="stylesheet" href="{% static 'css/kanban.css' %}?v=20261202-calendar-mobile-number">
+<link rel="stylesheet" href="{% static 'css/kanban.css' %}?v=20261202-filter-sidebar">
 {% endblock %}
 
 {% block content %}
@@ -42,7 +42,17 @@
 <!-- Barra lateral de filtros -->
 <div id="filter-sidebar" class="filter-sidebar">
     <form id="filter-form" class="filter-form" action="{% url 'gestion_ot' %}" method="get">
-        <h2>Filtros</h2>
+        <div class="filter-sidebar-header">
+            <h2><ion-icon name="funnel-outline" aria-hidden="true"></ion-icon><span>Filtros</span></h2>
+            <div class="filter-sidebar-actions">
+                <a class="filter-clear-button" href="{% url 'gestion_ot' %}" title="Limpiar filtros" aria-label="Limpiar filtros">
+                    <ion-icon name="close-circle-outline" aria-hidden="true"></ion-icon>
+                </a>
+                <button class="filter-close-button" type="button" onclick="toggleFilterSidebar()" title="Cerrar filtros" aria-label="Cerrar filtros">
+                    <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+                </button>
+            </div>
+        </div>
         <div class="filter-form-group">
             <label for="fecha_inicio">Fecha Inicio:</label>
             <input type="date" id="fecha_inicio" name="fecha_inicio" value="{{ filtro_fecha_inicio|date:'Y-m-d' }}">
@@ -52,13 +62,21 @@
             <input type="date" id="fecha_fin" name="fecha_fin" value="{{ filtro_fecha_fin|date:'Y-m-d' }}">
         </div>
         <div class="filter-form-group">
-            <label for="ubicacion_id">Ubicación:</label>
-            <select id="ubicacion_id" name="ubicacion_id">
-                <option value="">Seleccione Ubicación</option>
-                {% for ubicacion_id_option, ubicacion_nombre in ubicaciones %}
-                    <option value="{{ ubicacion_id_option }}" {% if ubicacion_id_option == filtro_ubicacion_id %}selected{% endif %}>{{ ubicacion_nombre }}</option>
+            <label for="ubicacion-search">Ubicación:</label>
+            <input
+                type="text"
+                id="ubicacion-search"
+                list="ubicaciones-list"
+                value="{{ filtro_ubicacion_nombre }}"
+                placeholder="Buscar ubicación..."
+                autocomplete="off"
+            >
+            <datalist id="ubicaciones-list">
+                {% for ubicacion_id_option, ubicacion_nombre, ubicacion_codigo in ubicaciones %}
+                    <option value="{{ ubicacion_nombre }} ({{ ubicacion_codigo }})" data-id="{{ ubicacion_id_option }}"></option>
                 {% endfor %}
-            </select>
+            </datalist>
+            <input type="hidden" id="ubicacion_id" name="ubicacion_id" value="{{ filtro_ubicacion_id|default_if_none:'' }}">
         </div>
         <button type="submit">Aplicar Filtros</button>
     </form>

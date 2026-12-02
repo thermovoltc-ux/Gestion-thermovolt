@@ -575,6 +575,11 @@ class GestionOtFilterRegressionTests(TestCase):
         )
         self.assertNotIn(self.ot_otra_ubicacion.solicitud.consecutivo, [ot.solicitud.consecutivo for ot in ordenes])
         self.assertNotIn(self.ot_finalizada.solicitud.consecutivo, [ot.solicitud.consecutivo for ot in ordenes])
+        filtro_ubicacion_label = f'{self.ubicacion_a.nombre} ({self.ubicacion_a.codigo})'
+        self.assertEqual(response.context['filtro_ubicacion_nombre'], filtro_ubicacion_label)
+        self.assertContains(response, 'list="ubicaciones-list"')
+        self.assertContains(response, f'value="{filtro_ubicacion_label}"')
+        self.assertContains(response, f'data-id="{self.ubicacion_a.id}"')
 
     def test_kanban_shows_unassigned_requested_ot_with_its_solicitud(self):
         solicitud_sin_tecnico = Solicitud.objects.create(

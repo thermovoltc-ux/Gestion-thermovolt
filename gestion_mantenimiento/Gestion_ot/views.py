@@ -805,9 +805,10 @@ def gestion_ot(request):
     if scope_ids is not None:
         ubicaciones_queryset = ubicaciones_queryset.filter(id__in=scope_ids)
     ubicaciones = list(
-        ubicaciones_queryset.order_by('nombre').values_list('id', 'nombre')
+        ubicaciones_queryset.order_by('nombre').values_list('id', 'nombre', 'codigo')
     )
     filtro_ubicacion_ids = None
+    filtro_ubicacion_nombre = ''
     try:
         if filtro_ubicacion_id:
             filtro_ubicacion_id = int(filtro_ubicacion_id)
@@ -821,6 +822,7 @@ def gestion_ot(request):
             ).first()
             if ubicacion:
                 filtro_ubicacion_ids = get_descendant_ids(ubicacion)
+                filtro_ubicacion_nombre = f'{ubicacion.nombre} ({ubicacion.codigo})'
     except (TypeError, ValueError):
         filtro_ubicacion_id = None
 
@@ -920,6 +922,7 @@ def gestion_ot(request):
         'filtro_fecha_inicio': filtro_fecha_inicio,
         'filtro_fecha_fin': filtro_fecha_fin,
         'filtro_ubicacion_id': filtro_ubicacion_id,
+        'filtro_ubicacion_nombre': filtro_ubicacion_nombre,
         'filtro_estado': filtro_estado,
         'filtro_atrasadas': filtro_atrasadas,
         'filter_label': filter_label,
