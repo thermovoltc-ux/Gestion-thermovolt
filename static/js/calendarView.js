@@ -125,6 +125,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 title.textContent = info.event.title;
                 container.appendChild(title);
 
+                const compactTitle = document.createElement('span');
+                compactTitle.className = 'fc-event-custom-compact-title';
+                const eventNumber = info.event.extendedProps.consecutivo;
+                const preventiveId = info.event.extendedProps.tarea_id;
+                compactTitle.textContent = isPreventivo
+                    ? `P${preventiveId}`
+                    : eventNumber != null
+                        ? String(eventNumber)
+                        : info.event.title.replace(/^OT-/, '');
+                container.appendChild(compactTitle);
+
                 if (statusText) {
                     const status = document.createElement('div');
                     status.className = 'fc-event-custom-status';

@@ -263,6 +263,10 @@
   white-space: nowrap;
 }
 
+.calendar-container .fc-event-custom-compact-title {
+  display: none;
+}
+
 .calendar-container .fc-event-custom-status {
   flex: 0 1 auto;
   max-width: 42%;
@@ -649,6 +653,30 @@
   .calendar-container .fc-event-custom-status {
     max-width: 38%;
     font-size: 0.58rem;
+  }
+
+  .calendar-container .fc-event-custom-time,
+  .calendar-container .fc-event-custom-separator,
+  .calendar-container .fc-event-custom-title,
+  .calendar-container .fc-event-custom-status {
+    display: none;
+  }
+
+  .calendar-container .fc-event-custom {
+    justify-content: center;
+    min-height: 1.15rem;
+  }
+
+  .calendar-container .fc-event-custom-compact-title {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .kanban-container {
