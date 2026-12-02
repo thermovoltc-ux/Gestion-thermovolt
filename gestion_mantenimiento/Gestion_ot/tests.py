@@ -535,6 +535,8 @@ class GestionOtFilterRegressionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'kanban-column-heading')
         self.assertContains(response, 'data-kanban-count')
+        self.assertEqual(response.content.decode().count('class="kanban-column"'), 4)
+        self.assertEqual(response.content.decode().count('class="kanban-content"'), 4)
         self.assertContains(response, 'kanban-card-assignee')
         self.assertContains(response, 'Asignada a Tecnico filtro')
         self.assertContains(response, 'kanban-card-location')

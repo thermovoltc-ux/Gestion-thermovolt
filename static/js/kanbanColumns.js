@@ -65,7 +65,7 @@ function touchEnd(event) {
                 }
             }
 
-            column.appendChild(draggedElement);
+            column.querySelector('.kanban-content').appendChild(draggedElement);
             updateSolicitudState(draggedElement, columnId);
         }
         draggedElement = null;
@@ -106,7 +106,7 @@ function dropDesktop(event) {
             }
         }
 
-        column.appendChild(card);
+        column.querySelector('.kanban-content').appendChild(card);
         updateSolicitudState(card, columnId);
     }
 }
@@ -138,7 +138,7 @@ function drop(event) {
             }
         }
 
-        column.appendChild(card);
+        column.querySelector('.kanban-content').appendChild(card);
         updateSolicitudState(card, columnId);
     }
 }
