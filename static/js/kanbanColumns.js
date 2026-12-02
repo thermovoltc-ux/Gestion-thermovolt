@@ -94,46 +94,86 @@ function resetDragStyles(card) {
 
 // Touch support for mobile
 let draggedElement = null;
+let touchStartPosition = null;
+let touchDragTimer = null;
+let touchDragActive = false;
+
+function resetTouchDrag() {
+    clearTimeout(touchDragTimer);
+    touchDragTimer = null;
+    if (draggedElement) {
+        resetDragStyles(draggedElement);
+        draggedElement.style.opacity = '1';
+    }
+    draggedElement = null;
+    touchStartPosition = null;
+    touchDragActive = false;
+}
 
 function touchStart(event) {
+    resetTouchDrag();
+    if (event.touches.length !== 1) return;
+
     const card = event.target.closest('.kanban-card');
-    if (card && !canStartDragging(card, false)) return;
+    if (!card || !canStartDragging(card, false)) return;
 
     draggedElement = card;
-    if (draggedElement) {
+    touchStartPosition = {
+        x: event.touches[0].clientX,
+        y: event.touches[0].clientY
+    };
+    touchDragActive = false;
+    touchDragTimer = window.setTimeout(function () {
+        if (!draggedElement) return;
+        touchDragActive = true;
         draggedElement.style.opacity = '0.5';
-        event.preventDefault();
-    }
+    }, 250);
 }
 
 function touchMove(event) {
-    if (draggedElement) {
-        event.preventDefault();
+    if (!draggedElement || !touchStartPosition || !event.touches.length) return;
+
+    const touch = event.touches[0];
+    const deltaX = touch.clientX - touchStartPosition.x;
+    const deltaY = touch.clientY - touchStartPosition.y;
+
+    if (!touchDragActive) {
+        if (Math.hypot(deltaX, deltaY) > 10) {
+            clearTimeout(touchDragTimer);
+            touchDragTimer = null;
+            draggedElement = null;
+            touchStartPosition = null;
+        }
+        return;
     }
+
+    event.preventDefault();
 }
 
 function touchEnd(event) {
-    if (draggedElement) {
-        const card = draggedElement;
+    const card = draggedElement;
+    const shouldDrop = touchDragActive;
+    clearTimeout(touchDragTimer);
+    touchDragTimer = null;
+
+    if (card && shouldDrop) {
         resetDragStyles(card);
         card.style.opacity = '1';
-        const touch = event.changedTouches[0];
-        const dropTarget = document.elementFromPoint(touch.clientX, touch.clientY);
+        const touch = event.changedTouches && event.changedTouches[0];
+        const dropTarget = touch ? document.elementFromPoint(touch.clientX, touch.clientY) : null;
         const column = dropTarget ? dropTarget.closest('.kanban-column') : null;
 
-        if (column) {
-            handleCardDrop(card, column);
-        }
-        draggedElement = null;
+        if (column) handleCardDrop(card, column);
     }
+
+    draggedElement = null;
+    touchStartPosition = null;
+    touchDragActive = false;
 }
 
-// Agregar event listeners para touch
-document.addEventListener('DOMContentLoaded', function() {
-    document.addEventListener('touchstart', touchStart, { passive: false });
-    document.addEventListener('touchmove', touchMove, { passive: false });
-    document.addEventListener('touchend', touchEnd, { passive: false });
-});
+function touchCancel() {
+    resetTouchDrag();
+}
 
 function handleCardDrop(card, destinationColumn) {
     if (!canDropCardIntoColumn(card, destinationColumn)) return false;
@@ -422,6 +462,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('touchstart', touchStart, { passive: false });
     document.addEventListener('touchmove', touchMove, { passive: false });
     document.addEventListener('touchend', touchEnd, { passive: false });
+    document.addEventListener('touchcancel', touchCancel, { passive: false });
     document.addEventListener('dragend', function(event) {
         const card = event.target.closest('.kanban-card');
         if (card) {

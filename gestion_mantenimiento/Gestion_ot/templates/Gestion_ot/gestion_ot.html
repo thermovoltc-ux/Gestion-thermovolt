@@ -6,7 +6,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'dist/gestion_ot.bundle.css' %}">
-<link rel="stylesheet" href="{% static 'css/kanban.css' %}?v=20261202-filter-sidebar">
+<link rel="stylesheet" href="{% static 'css/kanban.css' %}?v=20261202-mobile-swipe">
 {% endblock %}
 
 {% block content %}
@@ -440,6 +440,12 @@
         <button id="crearSolicitudPreventivoBtn" style="display:block; width: 100%; margin-top: 18px; background: linear-gradient(135deg, #2563eb 0%, #14b8a6 100%); color: white; padding: 14px 20px; border: none; border-radius: 12px; font-weight: 700;">Asignar técnico / Crear solicitud</button>
     </div>
 </div>
+
+{% if request.session.tipo_cuenta == 'administrador' or request.session.tipo_cuenta == 'jefe_de_area' %}
+<a class="kanban-create-fab" href="{% url 'crear_solicitud' %}" title="Crear nueva solicitud" aria-label="Crear nueva solicitud">
+    <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+</a>
+{% endif %}
 
 {% endblock %}
 

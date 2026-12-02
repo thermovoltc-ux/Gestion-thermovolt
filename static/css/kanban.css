@@ -433,6 +433,10 @@
   scrollbar-width: thin;
 }
 
+.kanban-create-fab {
+  display: none;
+}
+
 .kanban-column {
   display: flex;
   flex: 1 0 250px;
@@ -754,11 +758,17 @@
   }
 
   .kanban-page-header {
-    gap: 0.65rem;
+    gap: 0.5rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .ot-title {
+    font-size: clamp(1.2rem, 4vw, 1.5rem);
   }
 
   .kanban-toolbar {
     gap: 0.5rem;
+    padding: 0.35rem 0.45rem;
   }
 
   .kanban-toolbar .view-buttons {
@@ -838,18 +848,63 @@
   }
 
   .kanban-container {
-    flex-direction: column;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
     gap: 0.75rem;
     padding: 0.5rem;
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 0.5rem;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .kanban-container::-webkit-scrollbar {
+    display: none;
   }
 
   .kanban-column {
-    flex: 0 0 auto;
-    width: 100%;
-    max-width: none;
-    max-height: min(52vh, 460px);
+    flex: 0 0 85vw !important;
+    width: 85vw !important;
+    min-width: 85vw;
+    max-width: 85vw !important;
+    max-height: min(64vh, 560px);
+    margin: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .kanban-create-fab {
+    position: fixed;
+    right: calc(1rem + env(safe-area-inset-right, 0px));
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    z-index: 1100;
+    display: grid;
+    width: 3.5rem;
+    height: 3.5rem;
+    place-items: center;
+    color: #fff;
+    background: #2563eb;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: 0 8px 20px rgb(37 99 235 / 35%);
+    font-size: 1.65rem;
+    text-decoration: none;
+    transition: background-color 150ms ease, transform 150ms ease;
+  }
+
+  .kanban-create-fab:hover,
+  .kanban-create-fab:focus-visible {
+    color: #fff;
+    background: #1d4ed8;
+    transform: translateY(-2px);
+  }
+
+  .kanban-create-fab:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 3px;
   }
 }
 

@@ -566,6 +566,16 @@ class GestionOtFilterRegressionTests(TestCase):
         self.assertIn('T', events_by_type['ot']['fecha'])
         self.assertEqual(events_by_type['preventivo']['fecha'], timezone.localdate().isoformat())
 
+    def test_mobile_create_fab_links_to_request_form_for_authorized_roles(self):
+        session = self.client.session
+        session['tipo_cuenta'] = 'administrador'
+        session.save()
+
+        response = self.client.get(reverse('gestion_ot'))
+
+        self.assertContains(response, 'class="kanban-create-fab"')
+        self.assertContains(response, f'href="{reverse("crear_solicitud")}"')
+
     def test_kanban_filters_by_ubicacion_and_keeps_older_unresolved_ots_by_default(self):
         response = self.client.get(reverse('gestion_ot'), {'ubicacion_id': self.ubicacion_a.id})
 
