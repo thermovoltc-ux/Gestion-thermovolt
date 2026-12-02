@@ -930,6 +930,14 @@ def gestion_ot(request):
     })
 
 
+TRANSICIONES_VALIDAS = {
+    'solicitado': {'en proceso'},
+    'en proceso': set(),
+    'en revision': {'finalizada'},
+    'finalizada': set(),
+}
+
+
 # Vista para actualizar el estado de una solicitud
 @require_POST
 @login_required
@@ -962,7 +970,39 @@ def actualizar_estado_solicitud(request):
         )
         logger.debug(f"Solicitud encontrada: {solicitud}")
 
+        orden_trabajo = OrdenTrabajo.objects.select_related('estado').filter(
+            solicitud=solicitud,
+        ).first()
         estado_solicitud_anterior = solicitud.estado.nombre if solicitud.estado else None
+        estado_actual = (
+            orden_trabajo.estado.nombre
+            if orden_trabajo and orden_trabajo.estado
+            else estado_solicitud_anterior
+        )
+        if nuevo_estado_nombre not in TRANSICIONES_VALIDAS:
+            return JsonResponse({
+                'status': 'error',
+                'message': 'Movimiento no permitido. El flujo es solo hacia adelante.',
+            }, status=400)
+        if (
+            estado_actual != nuevo_estado_nombre
+            and nuevo_estado_nombre not in TRANSICIONES_VALIDAS.get(estado_actual, set())
+        ):
+            return JsonResponse({
+                'status': 'error',
+                'message': 'Movimiento no permitido. El flujo es solo hacia adelante.',
+            }, status=400)
+        if nuevo_estado_nombre == 'finalizada' and not (
+            request.user.is_staff
+            or request.user.is_superuser
+            or request.user.groups.filter(name__in=['Admin', 'Supervisor']).exists()
+        ):
+            return JsonResponse({
+                'status': 'error',
+                'message': 'Solo un administrador puede aprobar y finalizar una OT.',
+            }, status=403)
+
+        estado_solicitud_anterior = estado_actual
         nuevo_estado, _ = Estado.objects.get_or_create(nombre=nuevo_estado_nombre)
         solicitud.estado = nuevo_estado
         
@@ -996,7 +1036,6 @@ def actualizar_estado_solicitud(request):
                 logger.error(f"No se pudo parsear la fecha para orden de trabajo: {fecha}")
                 return JsonResponse({'status': 'error', 'message': f'Fecha inválida: {fecha}'}, status=400)
 
-        orden_trabajo = OrdenTrabajo.objects.filter(solicitud=solicitud).first()
         tecnico_anterior = orden_trabajo.tecnico_asignado if orden_trabajo else ''
         if orden_trabajo:
             if tecnico:
@@ -1212,6 +1251,11 @@ def asignar_tarea_preventiva(request, tarea_id):
         fecha = data.get('fecha')
         estado = data.get('estado', 'en_progreso')
 
+        if estado != 'en_progreso':
+            return JsonResponse({
+                'status': 'error',
+                'message': 'Un preventivo solo puede convertirse en una OT en proceso.',
+            }, status=400)
         if not tecnico or not fecha:
             return JsonResponse({'status': 'error', 'message': 'Técnico y fecha son requeridos.'}, status=400)
 
@@ -1219,6 +1263,11 @@ def asignar_tarea_preventiva(request, tarea_id):
             'plan__equipo',
             'actividad',
         ).get(id=tarea_id)
+        if tarea.estado != 'pendiente':
+            return JsonResponse({
+                'status': 'error',
+                'message': 'Este preventivo ya fue iniciado o convertido.',
+            }, status=400)
         equipo = tarea.plan.equipo
         if not equipo:
             return JsonResponse({'status': 'error', 'message': 'La tarea no tiene equipo asociado.'}, status=400)

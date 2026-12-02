@@ -569,6 +569,13 @@
   cursor: grabbing;
 }
 
+.kanban-card.no-drag,
+.kanban-card.no-drag:hover,
+.kanban-card.no-drag:active {
+  cursor: not-allowed;
+  transform: none;
+}
+
 .kanban-card-heading {
   display: flex;
   align-items: center;

@@ -83,7 +83,7 @@
 </div>
 
 <!-- Añadimos un elemento con el atributo data-url que contiene la URL generada por Django -->
-<div id="django-url" data-url="{% url 'gestion_ot' %}"></div>
+<div id="django-url" data-url="{% url 'gestion_ot' %}" data-is-admin="{{ is_admin|yesno:'true,false' }}"></div>
 
 <div class="kanban-container">
     <div class="kanban-column" id="solicitudes" ondrop="drop(event)" ondragover="allowDrop(event)">
@@ -159,7 +159,7 @@
         <div class="kanban-content">
             {% for ot in ordenes_trabajo %}
                 {% if ot.estado.nombre == 'en proceso' %}
-                    <div class="kanban-card" id="card-{{ ot.solicitud.consecutivo }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, '{{ ot.solicitud.consecutivo }}')"
+                    <div class="kanban-card no-drag" id="card-{{ ot.solicitud.consecutivo }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, '{{ ot.solicitud.consecutivo }}')"
                     data-numero-activo="{{ ot.solicitud.consecutivo }}"
                     data-pdv="{{ ot.solicitud.ubicacion_nombre }}"
                     data-descripcion="{{ ot.solicitud.descripcion_problema }}"
@@ -188,7 +188,7 @@
             <!-- Tareas de mantenimiento preventivo en progreso -->
             {% for tarea in tareas_mantenimiento %}
                 {% if tarea.estado == 'en_progreso' %}
-                    <div class="kanban-card kanban-card-preventivo" id="tarea-{{ tarea.id }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, 'tarea-{{ tarea.id }}')" data-tarea-id="{{ tarea.id }}" data-plan-nombre="{{ tarea.plan.nombre|escape }}" data-equipo-nombre="{{ tarea.plan.equipo.display_label|escape }}" data-actividad-nombre="{{ tarea.actividad.nombre|default:''|escape }}" data-fecha-programada="{{ tarea.fecha_programada|date:'Y-m-d' }}" data-observaciones="{{ tarea.observaciones|default:''|escape }}" data-estado="{{ tarea.estado }}" data-tecnico="{% if tarea.tecnico %}{{ tarea.tecnico.username|escape }}{% endif %}">
+                    <div class="kanban-card kanban-card-preventivo no-drag" id="tarea-{{ tarea.id }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, 'tarea-{{ tarea.id }}')" data-tarea-id="{{ tarea.id }}" data-plan-nombre="{{ tarea.plan.nombre|escape }}" data-equipo-nombre="{{ tarea.plan.equipo.display_label|escape }}" data-actividad-nombre="{{ tarea.actividad.nombre|default:''|escape }}" data-fecha-programada="{{ tarea.fecha_programada|date:'Y-m-d' }}" data-observaciones="{{ tarea.observaciones|default:''|escape }}" data-estado="{{ tarea.estado }}" data-tecnico="{% if tarea.tecnico %}{{ tarea.tecnico.username|escape }}{% endif %}">
                         <div class="kanban-card-heading">
                             <span class="card-badge-preventivo"><ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>Preventivo</span>
                             <span class="kanban-card-reference">Tarea #{{ tarea.id }}</span>
@@ -223,7 +223,7 @@
         <div class="kanban-content">
             {% for ot in ordenes_trabajo %}
                 {% if ot.estado.nombre == 'en revision' %}
-                    <div class="kanban-card" id="card-{{ ot.solicitud.consecutivo }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, '{{ ot.solicitud.consecutivo }}')"
+                    <div class="kanban-card{% if not is_admin %} no-drag{% endif %}" id="card-{{ ot.solicitud.consecutivo }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, '{{ ot.solicitud.consecutivo }}')"
                          data-numero-activo="{{ ot.solicitud.consecutivo }}"
                          data-pdv="{{ ot.solicitud.ubicacion_nombre }}"
                          data-descripcion="{{ ot.solicitud.descripcion_problema }}"
@@ -259,7 +259,7 @@
         <div class="kanban-content">
             {% for ot in ordenes_trabajo %}
                 {% if ot.estado.nombre == 'finalizada' %}
-                    <div class="kanban-card" id="card-{{ ot.solicitud.consecutivo }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, '{{ ot.solicitud.consecutivo }}')"
+                    <div class="kanban-card no-drag" id="card-{{ ot.solicitud.consecutivo }}" draggable="true" ondragstart="drag(event)" onmousedown="startClick(event)" onmouseup="endClick(event, '{{ ot.solicitud.consecutivo }}')"
                          data-numero-activo="{{ ot.solicitud.consecutivo }}"
                          data-pdv="{{ ot.solicitud.ubicacion_nombre }}"
                          data-descripcion="{{ ot.solicitud.descripcion_problema }}"

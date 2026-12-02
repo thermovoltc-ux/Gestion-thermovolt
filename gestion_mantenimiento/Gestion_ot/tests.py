@@ -550,6 +550,8 @@ class GestionOtFilterRegressionTests(TestCase):
         self.assertContains(response, 'data-kanban-count')
         self.assertEqual(response.content.decode().count('class="kanban-column"'), 4)
         self.assertEqual(response.content.decode().count('class="kanban-content"'), 4)
+        self.assertContains(response, 'data-is-admin="true"')
+        self.assertContains(response, 'class="kanban-card no-drag"')
         self.assertContains(response, 'kanban-card-assignee')
         self.assertContains(response, 'Asignada a Tecnico filtro')
         self.assertContains(response, 'kanban-card-location')
@@ -730,6 +732,22 @@ class SolicitudEmailEventTests(TestCase):
             content_type='application/json',
         )
 
+    def _set_solicitud_estado(self, estado_nombre):
+        estado, _ = Estado.objects.get_or_create(nombre=estado_nombre)
+        self.solicitud.estado = estado
+        self.solicitud.save(update_fields=['estado'])
+        orden_trabajo, created = OrdenTrabajo.objects.get_or_create(
+            solicitud=self.solicitud,
+            defaults={
+                'tecnico_asignado': 'tecnico-asignado',
+                'estado': estado,
+            },
+        )
+        if not created:
+            orden_trabajo.estado = estado
+            orden_trabajo.save(update_fields=['estado'])
+        return orden_trabajo
+
     @patch('gestion_mantenimiento.Gestion_ot.views.enviar_correo_solicitud')
     def test_assignment_sends_notification_once_when_technician_changes(self, send_email):
         fecha_actividad = datetime(2026, 11, 10, 14, 30, tzinfo=datetime_timezone.utc)
@@ -887,6 +905,7 @@ class SolicitudEmailEventTests(TestCase):
             ).exists(),
         )
 
+        self._set_solicitud_estado('en revision')
         response = self._actualizar_solicitud('finalizada')
 
         self.assertEqual(response.status_code, 200)
@@ -897,6 +916,60 @@ class SolicitudEmailEventTests(TestCase):
             ).exists(),
         )
         send_email.assert_called()
+
+    def test_in_process_order_cannot_be_dragged_to_review(self):
+        orden_trabajo = self._set_solicitud_estado('en proceso')
+
+        response = self._actualizar_solicitud('en revision')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()['message'],
+            'Movimiento no permitido. El flujo es solo hacia adelante.',
+        )
+        self.solicitud.refresh_from_db()
+        orden_trabajo.refresh_from_db()
+        self.assertEqual(self.solicitud.estado.nombre, 'en proceso')
+        self.assertEqual(orden_trabajo.estado.nombre, 'en proceso')
+
+    def test_review_order_cannot_move_back_to_requests(self):
+        orden_trabajo = self._set_solicitud_estado('en revision')
+
+        response = self._actualizar_solicitud('solicitado')
+
+        self.assertEqual(response.status_code, 400)
+        self.solicitud.refresh_from_db()
+        orden_trabajo.refresh_from_db()
+        self.assertEqual(self.solicitud.estado.nombre, 'en revision')
+        self.assertEqual(orden_trabajo.estado.nombre, 'en revision')
+
+    def test_finalized_order_cannot_move_back_to_review(self):
+        orden_trabajo = self._set_solicitud_estado('finalizada')
+
+        response = self._actualizar_solicitud('en revision')
+
+        self.assertEqual(response.status_code, 400)
+        self.solicitud.refresh_from_db()
+        orden_trabajo.refresh_from_db()
+        self.assertEqual(self.solicitud.estado.nombre, 'finalizada')
+        self.assertEqual(orden_trabajo.estado.nombre, 'finalizada')
+
+    def test_technician_cannot_finalize_reviewed_order(self):
+        orden_trabajo = self._set_solicitud_estado('en revision')
+        tecnico = get_user_model().objects.create_user(
+            username='tecnico-sin-aprobacion',
+            password='test-password',
+        )
+        tecnico.groups.add(Group.objects.get_or_create(name='Tecnico')[0])
+        self.client.force_login(tecnico)
+
+        response = self._actualizar_solicitud('finalizada')
+
+        self.assertEqual(response.status_code, 403)
+        self.solicitud.refresh_from_db()
+        orden_trabajo.refresh_from_db()
+        self.assertEqual(self.solicitud.estado.nombre, 'en revision')
+        self.assertEqual(orden_trabajo.estado.nombre, 'en revision')
 
     @patch(
         'gestion_mantenimiento.Gestion_ot.views.enviar_correo_solicitud',
@@ -994,12 +1067,13 @@ class PreventiveRequestCoTests(TestCase):
             fecha_programada=timezone.localdate(),
         )
 
-    def _asignar_tarea(self):
+    def _asignar_tarea(self, estado='en_progreso'):
         return self.client.post(
             reverse('asignar_tarea_preventiva', args=[self.tarea.pk]),
             data=json.dumps({
                 'tecnico': 'tecnico-asignado',
                 'fecha': timezone.localdate().isoformat(),
+                'estado': estado,
             }),
             content_type='application/json',
         )
@@ -1020,6 +1094,18 @@ class PreventiveRequestCoTests(TestCase):
         self.assertEqual(response.status_code, 200)
         solicitud = Solicitud.objects.get(consecutivo=response.json()['consecutivo'])
         self.assertEqual(solicitud.co, '')
+
+    def test_preventive_conversion_rejects_invalid_state_and_duplicate_assignment(self):
+        invalid_response = self._asignar_tarea(estado='completada')
+        self.assertEqual(invalid_response.status_code, 400)
+        self.assertFalse(Solicitud.objects.exists())
+
+        response = self._asignar_tarea()
+        self.assertEqual(response.status_code, 200)
+
+        duplicate_response = self._asignar_tarea()
+        self.assertEqual(duplicate_response.status_code, 400)
+        self.assertEqual(Solicitud.objects.count(), 1)
 
     def test_preventive_request_notifies_center_client_and_admin(self):
         centro = CentroOperaciones.objects.create(
