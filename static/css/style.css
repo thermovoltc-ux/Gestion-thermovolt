@@ -390,7 +390,7 @@ body {
   pointer-events: none;
 }
 
-.navigation ul li.has-submenu.active .submenu {
+.navigation ul li.has-submenu.active > .submenu {
   max-height: 500px;
   overflow: visible;
   pointer-events: auto;
@@ -2474,11 +2474,11 @@ tr:hover {
 .navigation > ul > li.logout-item > a .icon,
 .navigation ul li.nav-group .icon {
   display: flex;
-  flex: 0 0 18px;
+  flex: 0 0 24px;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   margin: 0 12px 0 0;
   color: inherit;
 }
@@ -2595,10 +2595,9 @@ tr:hover {
   flex-direction: column;
   gap: 2px;
   width: auto;
-  margin: 2px 0 4px 12px;
-  padding: 0 0 0 4px;
+  margin: 2px 0 4px;
+  padding: 0;
   overflow: hidden;
-  border-left: 1px solid #e2e8f0;
   pointer-events: none;
   transition: max-height 0.25s ease, padding 0.25s ease;
 }
@@ -2621,8 +2620,8 @@ tr:hover {
   align-items: center;
   min-height: 34px;
   height: auto;
-  gap: 8px;
-  padding: 6px 8px 6px 6px;
+  gap: 0;
+  padding: 6px 8px 6px 12px;
   color: #64748b;
   background: transparent;
   border: 0;
@@ -2634,10 +2633,10 @@ tr:hover {
 }
 
 .navigation ul li.nav-group .nav-group-panel > li > a .icon {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
-  margin-right: 8px;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  margin-right: 12px;
 }
 
 .navigation ul li.nav-group .nav-group-panel > li > a .title {
@@ -2663,7 +2662,7 @@ tr:hover {
 
 .navigation ul li.nav-group.nav-subgroup > .nav-group-toggle {
   min-height: 34px;
-  padding-left: 6px;
+  padding-left: 12px;
   font-size: 13px;
   text-transform: none;
 }
@@ -2676,8 +2675,7 @@ tr:hover {
 }
 
 .navigation ul li.nav-group.nav-subgroup > .nav-group-panel {
-  margin-left: 8px;
-  border-left-color: #e2e8f0;
+  margin-left: 0;
 }
 
 .navigation > ul > li.logout-item {
