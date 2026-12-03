@@ -1,4 +1,33 @@
 document.addEventListener('DOMContentLoaded', function() {
+    const savedClosureNotice = document.querySelector('[data-cierre-ot-draft-saved]');
+    if (savedClosureNotice) {
+        const pendingDraftKeyName = 'cierre_ot_pending_draft_key';
+        let draftKey;
+        try {
+            draftKey = sessionStorage.getItem(pendingDraftKeyName);
+        } catch (error) {
+            console.error('No se pudo leer el indicador del borrador local tras guardar la OT:', error);
+            savedClosureNotice.appendChild(
+                document.createTextNode(' No se pudo comprobar el borrador local de este navegador.')
+            );
+        }
+        if (draftKey && !/^borrador_cierre_ot_\d+_\d+$/.test(draftKey)) {
+            console.error('La clave del borrador de cierre no tiene el formato esperado.');
+            draftKey = '';
+        }
+        if (draftKey) {
+            try {
+                localStorage.removeItem(draftKey);
+                sessionStorage.removeItem(pendingDraftKeyName);
+            } catch (error) {
+                console.error('No se pudo eliminar el borrador local tras guardar la OT:', error);
+                savedClosureNotice.appendChild(
+                    document.createTextNode(' No se pudo eliminar el borrador local de este navegador.')
+                );
+            }
+        }
+    }
+
     // Modal info OT
     var infoModal = document.getElementById('infoOtModal');
     var closeInfo = document.getElementById('closeInfoOtModal');

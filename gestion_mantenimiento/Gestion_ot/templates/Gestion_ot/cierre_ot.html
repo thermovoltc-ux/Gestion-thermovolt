@@ -12,6 +12,7 @@
 {% endblock %}
 <div class="cierre-ot-form-container"
      data-ot-id="{{ ot.id }}"
+     data-user-id="{{ request.user.pk }}"
      data-material-create-url="{% url 'crear_material_ajax' ot.id %}"
      data-material-add-url="{% url 'agregar_material_ot' ot.id %}">
     <h1 style="display: flex; align-items: center; gap: 12px;">

@@ -24,7 +24,7 @@
     {% if messages %}
     <div class="messages-wrapper">
         {% for message in messages %}
-        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        <div class="alert alert-{{ message.tags }}" {% if 'cierre_ot_guardado' in message.tags %}data-cierre-ot-draft-saved{% endif %}>{{ message }}</div>
         {% endfor %}
     </div>
     {% endif %}

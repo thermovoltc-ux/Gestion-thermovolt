@@ -3008,7 +3008,11 @@ def cierre_ot(request, ot_id):
 
         if proceso.email_enviado or proceso.estado == ProcesoInforme.ENVIADO:
             logger.info('[INFORME] operation=%s ya enviado, no se iniciará un nuevo proceso', proceso.operation_id)
-            messages.info(request, 'El informe ya fue enviado. No se generará un segundo correo.')
+            messages.info(
+                request,
+                'El informe ya fue enviado. No se generará un segundo correo.',
+                extra_tags='cierre_ot_guardado',
+            )
             return redirect('listar_ot')
 
         # Encolar el proceso para que un worker/management command lo procese.
@@ -3016,12 +3020,20 @@ def cierre_ot(request, ot_id):
             proceso = ProcesoInforme.objects.select_for_update().get(pk=proceso.pk)
             if proceso.email_enviado or proceso.estado == ProcesoInforme.ENVIADO:
                 logger.info('[INFORME] operation=%s ya enviado tras bloquear en DB', proceso.operation_id)
-                messages.info(request, 'El informe ya fue enviado. No se generará un segundo correo.')
+                messages.info(
+                    request,
+                    'El informe ya fue enviado. No se generará un segundo correo.',
+                    extra_tags='cierre_ot_guardado',
+                )
                 return redirect('listar_ot')
 
             if proceso.estado in ProcesoInforme.ACTIVE_STATES and proceso.started_at is not None:
                 logger.info('[INFORME] operation=%s ya está siendo procesado en estado=%s', proceso.operation_id, proceso.estado)
-                messages.info(request, 'El informe ya está en proceso. No presione el botón nuevamente.')
+                messages.info(
+                    request,
+                    'El informe ya está en proceso. No presione el botón nuevamente.',
+                    extra_tags='cierre_ot_guardado',
+                )
                 return redirect('listar_ot')
 
             if proceso.estado == ProcesoInforme.ERROR and not proceso.email_enviado:
@@ -3038,7 +3050,11 @@ def cierre_ot(request, ot_id):
         except Exception as exc:
             logger.error('[INFORME] operation=%s no se pudo iniciar procesamiento en segundo plano: %s', proceso.operation_id, exc)
 
-        messages.success(request, 'OT cerrada exitosamente. El informe se ha encolado para procesamiento en background.')
+        messages.success(
+            request,
+            'OT cerrada exitosamente. El informe se ha encolado para procesamiento en background.',
+            extra_tags='cierre_ot_guardado',
+        )
         return redirect('listar_ot')
 
     else:
