@@ -22,7 +22,7 @@
     {% progressive_web_app_meta %}
 
     <!-- ======= Styles ====== -->
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261121">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261203-sidebar-accordion">
     <link rel="stylesheet" href="{% static 'css/styles/forms.css' %}">
     <link rel="stylesheet" href="{% static 'css/design-system.css' %}">
     <link rel="stylesheet" href="{% static 'css/notificaciones.css' %}">
@@ -44,7 +44,7 @@
                     </a>
                 </li>
 
-                <li>
+                <li class="nav-item">
                     <a href="{% url 'dashboard' %}">
                         <span class="icon">
                             <ion-icon name="home-outline"></ion-icon>
@@ -54,172 +54,190 @@
                 </li>
 
                 {% if user.is_authenticated %}
-                    {% if is_admin %}
-                        <li>
-                            <a href="{% url 'rentabilidad_admin' %}" class="{% if 'rentabilidad' in request.path %}active{% endif %}">
-                                <span class="icon">
-                                    <ion-icon name="stats-chart-outline"></ion-icon>
-                                </span>
-                                <span class="title">Rentabilidad</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{% url 'facturacion_admin' %}" class="{% if 'facturacion' in request.path or 'gestionar_ot' in request.path %}active{% endif %}">
-                                <span class="icon">
-                                    <ion-icon name="receipt-outline"></ion-icon>
-                                </span>
-                                <span class="title">Facturación</span>
-                            </a>
-                        </li>
-                    {% endif %}
-                    {% if is_admin or request.session.tipo_cuenta == 'tecnico' %}
-                        <li>
-                            <a href="{% url 'almacen:lista_productos' %}" class="{% if 'almacen' in request.path %}active{% endif %}">
-                                <span class="icon">
-                                    <ion-icon name="cube-outline"></ion-icon>
-                                </span>
-                                <span class="title">Almacén</span>
-                            </a>
-                        </li>
-                    {% endif %}
                     {% if request.session.tipo_cuenta == 'administrador' %}
-                        <!-- Elementos accesibles solo para administradores -->
-                        <li>
+                        <li class="nav-item">
                             <a href="{% url 'crear_solicitud' %}">
-                                <span class="icon">
-                                    <ion-icon name="create-outline"></ion-icon>
-                                </span>
+                                <span class="icon"><ion-icon name="create-outline"></ion-icon></span>
                                 <span class="title">Crear Solicitud</span>
                             </a>
                         </li>
-
-                        <li>
+                    {% elif request.session.tipo_cuenta == 'jefe_de_area' %}
+                        <li class="nav-item">
+                            <a href="{% url 'crear_solicitud' %}">
+                                <span class="icon"><ion-icon name="create-outline"></ion-icon></span>
+                                <span class="title">Solicitud de OT</span>
+                            </a>
+                        </li>
+                    {% elif request.session.tipo_cuenta == 'tecnico' %}
+                        <li class="nav-item">
                             <a href="{% url 'lista_solicitudes' %}">
-                                <span class="icon">
-                                    <ion-icon name="document-text-outline"></ion-icon>
-                                </span>
-                                <span class="title">Lista de Solicitudes</span>
+                                <span class="icon"><ion-icon name="document-text-outline"></ion-icon></span>
+                                <span class="title">Solicitudes</span>
                             </a>
                         </li>
+                    {% endif %}
 
-                        <li>
-                            <a href="{% url 'gestion_ot' %}">
-                                <span class="icon">
-                                    <ion-icon name="construct-outline"></ion-icon>
-                                </span>
-                                <span class="title">Gestión de OT</span>
-                            </a>
+                    {% if is_admin or request.session.tipo_cuenta == 'administrador' or request.session.tipo_cuenta == 'jefe_de_area' or request.session.tipo_cuenta == 'tecnico' %}
+                        <li class="nav-group has-submenu" data-nav-group data-nav-accordion="primary">
+                            <button class="nav-group-toggle" type="button" aria-label="Operaciones" aria-expanded="false" aria-controls="nav-group-operaciones">
+                                <span class="icon"><ion-icon name="construct-outline" aria-hidden="true"></ion-icon></span>
+                                <span class="title">Operaciones</span>
+                                <span class="nav-group-chevron"><ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon></span>
+                            </button>
+                            <ul class="submenu nav-group-panel" id="nav-group-operaciones" aria-hidden="true" inert>
+                                {% if is_admin or request.session.tipo_cuenta == 'tecnico' %}
+                                    <li>
+                                        <a href="{% url 'almacen:lista_productos' %}">
+                                            <span class="icon"><ion-icon name="cube-outline" aria-hidden="true"></ion-icon></span>
+                                            <span class="title">Almacén</span>
+                                        </a>
+                                    </li>
+                                {% endif %}
+                                {% if request.session.tipo_cuenta == 'administrador' %}
+                                    <li>
+                                        <a href="{% url 'lista_solicitudes' %}">
+                                            <span class="icon"><ion-icon name="document-text-outline" aria-hidden="true"></ion-icon></span>
+                                            <span class="title">Lista de Solicitudes</span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{% url 'gestion_ot' %}">
+                                            <span class="icon"><ion-icon name="construct-outline" aria-hidden="true"></ion-icon></span>
+                                            <span class="title">Gestión de OT</span>
+                                        </a>
+                                    </li>
+                                {% elif request.session.tipo_cuenta == 'jefe_de_area' %}
+                                    <li>
+                                        <a href="{% url 'gestion_ot' %}">
+                                            <span class="icon"><ion-icon name="construct-outline" aria-hidden="true"></ion-icon></span>
+                                            <span class="title">Gestión de OT</span>
+                                        </a>
+                                    </li>
+                                    <li class="nav-group has-submenu nav-subgroup" data-nav-group data-nav-accordion="operations-tasks">
+                                        <button class="nav-group-toggle" type="button" aria-label="Tareas" aria-expanded="false" aria-controls="nav-group-tareas">
+                                            <span class="icon"><ion-icon name="bar-chart-outline" aria-hidden="true"></ion-icon></span>
+                                            <span class="title">Tareas</span>
+                                            <span class="nav-group-chevron"><ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon></span>
+                                        </button>
+                                        <ul class="submenu nav-group-panel" id="nav-group-tareas" aria-hidden="true" inert>
+                                            <li>
+                                                <a href="{% url 'lista_planes' %}">
+                                                    <span class="icon"><ion-icon name="document-outline" aria-hidden="true"></ion-icon></span>
+                                                    <span class="title">Plan de Trabajo</span>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a href="{% url 'listar_ot' %}">
+                                                    <span class="icon"><ion-icon name="construct-outline" aria-hidden="true"></ion-icon></span>
+                                                    <span class="title">Actividades</span>
+                                                </a>
+                                            </li>
+                                        </ul>
+                                    </li>
+                                {% elif request.session.tipo_cuenta == 'tecnico' %}
+                                    <li>
+                                        <a href="{% url 'listar_ot' %}">
+                                            <span class="icon"><ion-icon name="construct-outline" aria-hidden="true"></ion-icon></span>
+                                            <span class="title">Actividades</span>
+                                        </a>
+                                    </li>
+                                {% endif %}
+                            </ul>
                         </li>
+                    {% endif %}
 
+                    {% if request.session.tipo_cuenta == 'administrador' %}
                         {% if request.session.co or request.session.centro_operaciones_id %}
-                            <li>
-                                <a href="{% url 'lista_activos' %}">
-                                    <span class="icon">
-                                        <ion-icon name="layers-outline"></ion-icon>
-                                    </span>
-                                    <span class="title">Gestión de Activos</span>
-                                </a>
+                            <li class="nav-group has-submenu" data-nav-group data-nav-accordion="primary">
+                                <button class="nav-group-toggle" type="button" aria-label="Activos" aria-expanded="false" aria-controls="nav-group-activos">
+                                    <span class="icon"><ion-icon name="layers-outline" aria-hidden="true"></ion-icon></span>
+                                    <span class="title">Activos</span>
+                                    <span class="nav-group-chevron"><ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon></span>
+                                </button>
+                                <ul class="submenu nav-group-panel" id="nav-group-activos" aria-hidden="true" inert>
+                                    <li>
+                                        <a href="{% url 'lista_activos' %}">
+                                            <span class="icon"><ion-icon name="layers-outline" aria-hidden="true"></ion-icon></span>
+                                            <span class="title">Gestión de Activos</span>
+                                        </a>
+                                    </li>
+                                </ul>
                             </li>
                         {% endif %}
                     {% elif request.session.tipo_cuenta == 'jefe_de_area' %}
-                        <!-- Elementos accesibles solo para jefes de área -->
-                        <li>
-                            <a href="{% url 'crear_solicitud' %}">
-                                <span class="icon">
-                                    <ion-icon name="create-outline"></ion-icon>
-                                </span>
-                                <span class="title">Solicitud de Ot</span>
-                            </a>
-                        </li>
-
-                        <li>
-                            <a href="{% url 'lista_activos' %}">
-                                <span class="icon">
-                                    <ion-icon name="layers-outline"></ion-icon>
-                                </span>
-                                <span class="title">Gestión de Activos</span>
-                            </a>
-                        </li>
-
-                        <li class="has-submenu">
-                            <a href="#" class="menu-link">
-                                <span class="icon">
-                                    <ion-icon name="bar-chart-outline"></ion-icon>
-                                </span>
-                                <span class="title">Tareas</span>
-                                <span class="submenu-icon">
-                                    <ion-icon name="chevron-down-outline"></ion-icon>
-                                </span>
-                            </a>
-                            <ul class="submenu">
+                        <li class="nav-group has-submenu" data-nav-group data-nav-accordion="primary">
+                            <button class="nav-group-toggle" type="button" aria-label="Activos" aria-expanded="false" aria-controls="nav-group-activos">
+                                <span class="icon"><ion-icon name="layers-outline" aria-hidden="true"></ion-icon></span>
+                                <span class="title">Activos</span>
+                                <span class="nav-group-chevron"><ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon></span>
+                            </button>
+                            <ul class="submenu nav-group-panel" id="nav-group-activos" aria-hidden="true" inert>
                                 <li>
-                                    <a href="{% url 'gestion_ot' %}">
-                                        <span class="icon">
-                                            <ion-icon name="document-text-outline"></ion-icon>
-                                        </span>
-                                        <span class="title">Gestion de OT</span>
-                                    </a>
-                                </li>
-                                <li>
-                                    <a href="{% url 'lista_planes' %}">
-                                        <span class="icon">
-                                            <ion-icon name="document-outline"></ion-icon>
-                                        </span>
-                                        <span class="title">Plan de Trabajo</span>
-                                    </a>
-                                </li>
-                                <li>
-                                    <a href="{% url 'listar_ot' %}">
-                                        <span class="icon">
-                                            <ion-icon name="construct-outline"></ion-icon>
-                                        </span>
-                                        <span class="title">Actividades</span>
+                                    <a href="{% url 'lista_activos' %}">
+                                        <span class="icon"><ion-icon name="layers-outline" aria-hidden="true"></ion-icon></span>
+                                        <span class="title">Gestión de Activos</span>
                                     </a>
                                 </li>
                             </ul>
                         </li>
+                    {% endif %}
 
-                        <li>
-                            <a href="{% url 'lista_solicitudes' %}">
-                                <span class="icon">
-                                    <ion-icon name="people-outline"></ion-icon>
-                                </span>
-                                <span class="title">Recurso humano</span>
-                            </a>
-                        </li>
-                        {% if user.is_staff or user.is_superuser or request.session.tipo_cuenta == 'administrador' %}
-                            <li>
-                                <a href="{% url 'nomina_panel' %}" class="{% if 'nomina' in request.path and 'reportes' not in request.path %}active{% endif %}">
-                                    <span class="icon">
-                                        <ion-icon name="wallet-outline"></ion-icon>
-                                    </span>
-                                    <span class="title">Nómina</span>
-                                </a>
-                            </li>
-                        {% endif %}
-                    {% elif request.session.tipo_cuenta == 'tecnico' %}
-                        <!-- Elementos accesibles solo para técnicos -->
-                        <li>
-                            <a href="{% url 'lista_solicitudes' %}">
-                                <span class="icon">
-                                    <ion-icon name="document-text-outline"></ion-icon>
-                                </span>
-                                <span class="title">Solicitudes</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{% url 'listar_ot' %}">
-                                <span class="icon">
-                                    <ion-icon name="construct-outline"></ion-icon>
-                                </span>
-                                <span class="title">Actividades</span>
-                            </a>
+                    {% if request.session.tipo_cuenta == 'jefe_de_area' %}
+                        <li class="nav-group has-submenu" data-nav-group data-nav-accordion="primary">
+                            <button class="nav-group-toggle" type="button" aria-label="Administración" aria-expanded="false" aria-controls="nav-group-administracion">
+                                <span class="icon"><ion-icon name="people-outline" aria-hidden="true"></ion-icon></span>
+                                <span class="title">Administración</span>
+                                <span class="nav-group-chevron"><ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon></span>
+                            </button>
+                            <ul class="submenu nav-group-panel" id="nav-group-administracion" aria-hidden="true" inert>
+                                <li>
+                                    <a href="{% url 'lista_solicitudes' %}">
+                                        <span class="icon"><ion-icon name="people-outline" aria-hidden="true"></ion-icon></span>
+                                        <span class="title">Recurso humano</span>
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
                     {% endif %}
 
+                    {% if is_admin or request.session.tipo_cuenta == 'jefe_de_area' and user.is_staff or request.session.tipo_cuenta == 'jefe_de_area' and user.is_superuser %}
+                        <li class="nav-group has-submenu" data-nav-group data-nav-accordion="primary">
+                            <button class="nav-group-toggle" type="button" aria-label="Finanzas" aria-expanded="false" aria-controls="nav-group-finanzas">
+                                <span class="icon"><ion-icon name="wallet-outline" aria-hidden="true"></ion-icon></span>
+                                <span class="title">Finanzas</span>
+                                <span class="nav-group-chevron"><ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon></span>
+                            </button>
+                            <ul class="submenu nav-group-panel" id="nav-group-finanzas" aria-hidden="true" inert>
+                                {% if is_admin %}
+                                    <li>
+                                        <a href="{% url 'rentabilidad_admin' %}">
+                                            <span class="icon"><ion-icon name="stats-chart-outline" aria-hidden="true"></ion-icon></span>
+                                            <span class="title">Rentabilidad</span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{% url 'facturacion_admin' %}">
+                                            <span class="icon"><ion-icon name="receipt-outline" aria-hidden="true"></ion-icon></span>
+                                            <span class="title">Facturación</span>
+                                        </a>
+                                    </li>
+                                {% endif %}
+                                {% if request.session.tipo_cuenta == 'jefe_de_area' %}
+                                    {% if user.is_staff or user.is_superuser or request.session.tipo_cuenta == 'administrador' %}
+                                        <li>
+                                            <a href="{% url 'nomina_panel' %}">
+                                                <span class="icon"><ion-icon name="wallet-outline" aria-hidden="true"></ion-icon></span>
+                                                <span class="title">Nómina</span>
+                                            </a>
+                                        </li>
+                                    {% endif %}
+                                {% endif %}
+                            </ul>
+                        </li>
+                    {% endif %}
                 {% endif %}
 
-                <li>
+                <li class="logout-item">
                     <a href="{% url 'logout' %}">
                         <span class="icon">
                             <ion-icon name="log-out-outline"></ion-icon>
@@ -305,7 +323,7 @@
 
     <!-- =========== Scripts =========  -->
     
-    <script src="{% static 'dist/main.bundle.js' %}?v=20261202-kanban-mobile-swipe"></script>
+    <script src="{% static 'dist/main.bundle.js' %}?v=20261203-sidebar-order"></script>
     <script src="{% static 'fullcalendar/lib/main.js' %}"></script>
     <script src="{% static 'js/notificaciones.js' %}" defer></script>
 

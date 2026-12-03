@@ -127,6 +127,11 @@ class CustomLoginCentroOperacionesTests(TestCase):
             data['remember_me'] = 'on'
         return self.client.post(self.url, data)
 
+    def _navigation_markup(self, response):
+        return response.content.decode().split(
+            '<div class="navigation">', 1
+        )[1].split('<!-- Overlay for mobile navigation -->', 1)[0]
+
     def test_authenticated_client_cannot_see_or_open_warehouse(self):
         self.client.force_login(self.user)
         session = self.client.session
@@ -271,8 +276,21 @@ class CustomLoginCentroOperacionesTests(TestCase):
         self._login(self.centro.codigo)
 
         response = self.client.get(reverse('dashboard'))
+        navigation = self._navigation_markup(response)
 
         self.assertContains(response, reverse('lista_activos'))
+        self.assertEqual(
+            navigation.count(f'href="{reverse("crear_solicitud")}"'),
+            1,
+        )
+        self.assertLess(
+            navigation.index('Crear Solicitud'),
+            navigation.index('aria-label="Operaciones"'),
+        )
+        self.assertGreater(
+            navigation.index('Lista de Solicitudes'),
+            navigation.index('aria-label="Operaciones"'),
+        )
 
     def test_area_manager_without_co_sees_assets_navigation(self):
         self.user.groups.clear()
@@ -294,7 +312,47 @@ class CustomLoginCentroOperacionesTests(TestCase):
         self.assertEqual(session['tipo_cuenta'], 'jefe_de_area')
 
         response = self.client.get(reverse('dashboard'))
+        navigation = self._navigation_markup(response)
         self.assertContains(response, reverse('lista_activos'))
+        self.assertEqual(
+            navigation.count(f'href="{reverse("crear_solicitud")}"'),
+            1,
+        )
+        self.assertLess(
+            navigation.index('Solicitud de OT'),
+            navigation.index('aria-label="Operaciones"'),
+        )
+        self.assertLess(
+            navigation.index('aria-label="Operaciones"'),
+            navigation.index('aria-label="Activos"'),
+        )
+        self.assertLess(
+            navigation.index('aria-label="Activos"'),
+            navigation.index('aria-label="Administración"'),
+        )
+        self.assertLess(
+            navigation.index('aria-label="Administración"'),
+            navigation.index('aria-label="Finanzas"'),
+        )
+        self.assertLess(
+            navigation.index('aria-label="Finanzas"'),
+            navigation.index('Sign Out'),
+        )
+        for group_title in ('Finanzas', 'Operaciones', 'Activos', 'Administración'):
+            self.assertContains(response, group_title)
+        for route_name in (
+            'rentabilidad_admin',
+            'facturacion_admin',
+            'almacen:lista_productos',
+            'crear_solicitud',
+            'gestion_ot',
+            'lista_planes',
+            'listar_ot',
+            'lista_activos',
+            'lista_solicitudes',
+        ):
+            self.assertContains(response, reverse(route_name))
+        self.assertNotContains(response, reverse('nomina_panel'))
         tree_response = self.client.get(reverse('api_arbol_json'))
         self.assertIn(f'ubicacion-{otra_ubicacion.pk}', str(tree_response.json()))
 
@@ -508,6 +566,23 @@ class CustomLoginCentroOperacionesTests(TestCase):
         self.assertNotIn('centro_operaciones_id', session)
         self.assertNotIn('co', session)
         self.assertEqual(session['tipo_cuenta'], 'tecnico')
+
+        response = self.client.get(reverse('dashboard'))
+        navigation = self._navigation_markup(response)
+        self.assertEqual(
+            navigation.count(f'href="{reverse("lista_solicitudes")}"'),
+            1,
+        )
+        self.assertLess(
+            navigation.index('Solicitudes'),
+            navigation.index('aria-label="Operaciones"'),
+        )
+        self.assertContains(response, reverse('almacen:lista_productos'))
+        self.assertContains(response, reverse('lista_solicitudes'))
+        self.assertContains(response, reverse('listar_ot'))
+        self.assertNotContains(response, reverse('crear_solicitud'))
+        self.assertNotContains(response, reverse('lista_activos'))
+        self.assertNotContains(response, reverse('facturacion_admin'))
 
     def test_public_registration_creates_unprivileged_user(self):
         response = self.client.post(

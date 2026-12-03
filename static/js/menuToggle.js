@@ -13,19 +13,82 @@ const toggle = document.querySelector(".toggle");
 const navigation = document.querySelector(".navigation");
 const main = document.querySelector(".main");
 const overlay = document.querySelector(".overlay");
-const submenuItems = document.querySelectorAll(".navigation .has-submenu");
+const navGroups = Array.from(document.querySelectorAll(".navigation [data-nav-group]"));
+const navGroupButtons = Array.from(document.querySelectorAll(".navigation .nav-group-toggle"));
+const navLinks = Array.from(
+    navigation.querySelectorAll(".nav-item > a[href], .nav-group-panel a[href]")
+);
+
+function setNavGroupExpanded(group, expanded) {
+    const button = group.querySelector(".nav-group-toggle");
+    const panel = group.querySelector(".nav-group-panel");
+    if (!button || !panel) return;
+
+    if (expanded && group.dataset.navAccordion === "primary") {
+        navGroups.forEach((otherGroup) => {
+            if (otherGroup !== group && otherGroup.dataset.navAccordion === "primary") {
+                setNavGroupExpanded(otherGroup, false);
+            }
+        });
+    }
+
+    group.classList.toggle("active", expanded);
+    button.setAttribute("aria-expanded", String(expanded));
+    panel.setAttribute("aria-hidden", String(!expanded));
+    panel.inert = !expanded;
+
+    if (!expanded) {
+        group.querySelectorAll("[data-nav-group]").forEach((nestedGroup) => {
+            nestedGroup.classList.remove("active");
+            const nestedButton = nestedGroup.querySelector(".nav-group-toggle");
+            const nestedPanel = nestedGroup.querySelector(".nav-group-panel");
+            if (nestedButton) nestedButton.setAttribute("aria-expanded", "false");
+            if (nestedPanel) {
+                nestedPanel.setAttribute("aria-hidden", "true");
+                nestedPanel.inert = true;
+            }
+        });
+    }
+}
+
+function markCurrentNavLink() {
+    const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+    let currentLink = null;
+    let currentLinkPathLength = -1;
+
+    navLinks.forEach((link) => {
+        const linkPath = new URL(link.href, window.location.href).pathname.replace(/\/+$/, "") || "/";
+        const matchesPath = currentPath === linkPath || currentPath.startsWith(`${linkPath}/`);
+        if (matchesPath && linkPath.length > currentLinkPathLength) {
+            currentLink = link;
+            currentLinkPathLength = linkPath.length;
+        }
+    });
+
+    if (currentLink) currentLink.classList.add("active");
+}
+
+function openCurrentNavGroups() {
+    navGroups.forEach((group) => {
+        const panel = group.querySelector(".nav-group-panel");
+        if (panel && panel.querySelector("a.active")) {
+            setNavGroupExpanded(group, true);
+        }
+    });
+}
 
 function openNavigation() {
     navigation.classList.add("active");
     main.classList.add("active");
     overlay.classList.add("active");
+    openCurrentNavGroups();
 }
 
 function closeNavigation() {
     navigation.classList.remove("active");
     main.classList.remove("active");
     overlay.classList.remove("active");
-    submenuItems.forEach((item) => item.classList.remove("active"));
+    navGroups.forEach((group) => setNavGroupExpanded(group, false));
 }
 
 toggle.onclick = function () {
@@ -68,16 +131,19 @@ if (userIcon && userDropdown) {
     });
 }
 
-// Abrir/cerrar submenú de la barra lateral
-const submenuLinks = document.querySelectorAll(".navigation .has-submenu > a");
-submenuLinks.forEach((link) => {
-    link.addEventListener("click", function (event) {
+navGroupButtons.forEach((button) => {
+    button.addEventListener("click", function (event) {
         event.preventDefault();
         event.stopPropagation();
-        const parent = this.parentElement;
-        parent.classList.toggle("active");
+        const group = this.closest("[data-nav-group]");
+        if (group) {
+            setNavGroupExpanded(group, !group.classList.contains("active"));
+        }
     });
 });
+
+markCurrentNavLink();
+openCurrentNavGroups();
 
 // Asegurar que los enlaces del submenu naveguen correctamente
 const submenuNavLinks = document.querySelectorAll(".navigation .submenu li a");

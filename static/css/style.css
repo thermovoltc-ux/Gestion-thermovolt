@@ -459,6 +459,208 @@ body {
   visibility: visible;
 }
 
+.navigation > ul {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+}
+
+.navigation > ul > li.brand-item {
+  margin-bottom: 16px;
+}
+
+.navigation > ul > li.nav-item > a,
+.navigation > ul > li.logout-item > a {
+  height: 46px;
+}
+
+.navigation > ul > li.nav-item > a .icon,
+.navigation > ul > li.logout-item > a .icon {
+  height: 46px;
+}
+
+.navigation > ul > li.nav-item > a .title,
+.navigation > ul > li.logout-item > a .title {
+  height: 46px;
+  padding: 0 8px;
+  line-height: 46px;
+}
+
+.navigation > ul > li.logout-item {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.navigation ul li.nav-group {
+  margin: 0 0 3px;
+}
+
+.navigation ul li.nav-group > .nav-group-toggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.82);
+  background: transparent;
+  border: 0;
+  border-radius: 12px 0 0 12px;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.navigation ul li.nav-group > .nav-group-toggle:hover,
+.navigation ul li.nav-group.active > .nav-group-toggle {
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.navigation ul li.nav-group > .nav-group-toggle:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: -3px;
+}
+
+.navigation ul li.nav-group > .nav-group-toggle .icon {
+  display: flex;
+  flex: 0 0 60px;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 44px;
+}
+
+.navigation ul li.nav-group > .nav-group-toggle .icon ion-icon {
+  font-size: 1.45rem;
+}
+
+.navigation ul li.nav-group > .nav-group-toggle .title {
+  display: none;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 44px;
+  padding: 0 8px;
+  overflow: hidden;
+  color: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.navigation.active ul li.nav-group > .nav-group-toggle .title {
+  display: flex;
+}
+
+.navigation ul li.nav-group > .nav-group-toggle .nav-group-chevron {
+  display: none;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.72);
+  transition: transform 0.25s ease, color 0.2s ease;
+}
+
+.navigation.active ul li.nav-group > .nav-group-toggle .nav-group-chevron {
+  display: flex;
+}
+
+.navigation ul li.nav-group.active > .nav-group-toggle .nav-group-chevron {
+  color: var(--white);
+  transform: rotate(90deg);
+}
+
+.navigation ul li.nav-group > .nav-group-panel {
+  display: flex;
+  max-height: 0;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-height 0.3s ease, padding 0.3s ease;
+}
+
+.navigation ul li.nav-group.active > .nav-group-panel {
+  max-height: 720px;
+  padding: 4px 0 6px;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.navigation ul li.nav-group .nav-group-panel > li {
+  margin: 0;
+  border-radius: 0;
+}
+
+.navigation ul li.nav-group .nav-group-panel > li > a {
+  height: 38px;
+  padding: 0 8px 0 20px;
+  border-radius: 8px 0 0 8px;
+}
+
+.navigation ul li.nav-group .nav-group-panel > li > a .icon {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 38px;
+  margin-right: 8px;
+}
+
+.navigation ul li.nav-group .nav-group-panel > li > a .icon ion-icon {
+  font-size: 1.25rem;
+}
+
+.navigation ul li.nav-group .nav-group-panel > li > a .title {
+  height: 38px;
+  padding: 0 4px;
+  font-size: 0.8rem;
+  line-height: 38px;
+}
+
+.navigation ul li.nav-group .nav-group-panel > li > a.active {
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.navigation ul li.nav-group.nav-subgroup {
+  margin: 0;
+}
+
+.navigation ul li.nav-group.nav-subgroup > .nav-group-toggle {
+  min-height: 38px;
+  border-radius: 8px 0 0 8px;
+}
+
+.navigation ul li.nav-group.nav-subgroup > .nav-group-toggle .icon,
+.navigation ul li.nav-group.nav-subgroup > .nav-group-toggle .title,
+.navigation ul li.nav-group.nav-subgroup > .nav-group-toggle .nav-group-chevron {
+  height: 38px;
+}
+
+.navigation ul li.nav-group.nav-subgroup > .nav-group-toggle .title {
+  font-size: 0.76rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.navigation ul li.nav-group.nav-subgroup > .nav-group-panel {
+  margin-left: 18px;
+  border-left: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.navigation ul li.nav-group.nav-subgroup > .nav-group-panel > li > a {
+  padding-left: 12px;
+}
+
 /* --------- curve outside ---------- */
 .navigation ul li:hover a::before,
 .navigation ul li.hovered a::before,
