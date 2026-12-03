@@ -128,9 +128,10 @@ class CustomLoginCentroOperacionesTests(TestCase):
         return self.client.post(self.url, data)
 
     def _navigation_markup(self, response):
-        return response.content.decode().split(
-            '<div class="navigation">', 1
-        )[1].split('<!-- Overlay for mobile navigation -->', 1)[0]
+        content = response.content.decode()
+        return content[content.index('<div class="navigation"'):].split(
+            '<!-- Overlay for mobile navigation -->', 1
+        )[0]
 
     def test_authenticated_client_cannot_see_or_open_warehouse(self):
         self.client.force_login(self.user)

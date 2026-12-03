@@ -22,7 +22,7 @@
     {% progressive_web_app_meta %}
 
     <!-- ======= Styles ====== -->
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261203-sidebar-light">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261203-sidebar-drawer">
     <link rel="stylesheet" href="{% static 'css/styles/forms.css' %}">
     <link rel="stylesheet" href="{% static 'css/design-system.css' %}">
     <link rel="stylesheet" href="{% static 'css/notificaciones.css' %}">
@@ -33,7 +33,7 @@
 <body>
     <!-- =============== Navigation ================ -->
     <div class="container">
-        <div class="navigation">
+        <div class="navigation" id="sidebar-navigation" aria-hidden="true" inert>
             <ul>
                 <li class="brand-item">
                     <a href="{% url 'dashboard' %}">
@@ -255,9 +255,9 @@
      <!-- ========================= Main ==================== -->
     <div class="main">
         <div class="topbar">
-            <div class="toggle">
+            <button class="toggle" type="button" aria-controls="sidebar-navigation" aria-expanded="false" aria-label="Abrir menú de navegación">
                 ☰
-            </div>
+            </button>
 
             <div class="search">
                 <label>
@@ -323,7 +323,7 @@
 
     <!-- =========== Scripts =========  -->
     
-    <script src="{% static 'dist/main.bundle.js' %}?v=20261203-sidebar-order"></script>
+    <script src="{% static 'dist/main.bundle.js' %}?v=20261203-sidebar-drawer"></script>
     <script src="{% static 'fullcalendar/lib/main.js' %}"></script>
     <script src="{% static 'js/notificaciones.js' %}" defer></script>
 

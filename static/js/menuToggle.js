@@ -68,26 +68,24 @@ function markCurrentNavLink() {
     if (currentLink) currentLink.classList.add("active");
 }
 
-function openCurrentNavGroups() {
-    navGroups.forEach((group) => {
-        const panel = group.querySelector(".nav-group-panel");
-        if (panel && panel.querySelector("a.active")) {
-            setNavGroupExpanded(group, true);
-        }
-    });
-}
-
 function openNavigation() {
+    navigation.inert = false;
+    navigation.setAttribute("aria-hidden", "false");
     navigation.classList.add("active");
     main.classList.add("active");
     overlay.classList.add("active");
-    openCurrentNavGroups();
+    toggle.setAttribute("aria-expanded", "true");
+    toggle.setAttribute("aria-label", "Cerrar menú de navegación");
 }
 
 function closeNavigation() {
     navigation.classList.remove("active");
     main.classList.remove("active");
     overlay.classList.remove("active");
+    navigation.inert = true;
+    navigation.setAttribute("aria-hidden", "true");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-label", "Abrir menú de navegación");
     navGroups.forEach((group) => setNavGroupExpanded(group, false));
 }
 
@@ -143,7 +141,6 @@ navGroupButtons.forEach((button) => {
 });
 
 markCurrentNavLink();
-openCurrentNavGroups();
 
 // Asegurar que los enlaces del submenu naveguen correctamente
 const submenuNavLinks = document.querySelectorAll(".navigation .submenu li a");
