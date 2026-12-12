@@ -342,6 +342,80 @@
     margin-top: 10px;
 }
 
+@media (max-width: 640px) {
+    .stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stat:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .stat-number {
+        font-size: clamp(1.3rem, 6vw, 1.8rem);
+        overflow-wrap: anywhere;
+    }
+
+    .stat-label {
+        overflow-wrap: anywhere;
+    }
+
+    .tarea-item {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .tarea-date,
+    .tarea-info,
+    .tarea-estado {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .tarea-date,
+    .tarea-estado {
+        align-self: flex-start;
+    }
+
+    .tarea-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+    }
+
+    .tarea-actions .btn {
+        justify-content: center;
+        min-height: 44px;
+        width: 100%;
+        margin-right: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .header-actions {
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .header-actions .btn {
+        flex: 1 1 130px;
+        justify-content: center;
+        min-height: 44px;
+    }
+}
+
+@media (max-width: 420px) {
+    .stats {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .stat:last-child {
+        grid-column: auto;
+    }
+}
+
 .modal {
     display: none;
     position: fixed;

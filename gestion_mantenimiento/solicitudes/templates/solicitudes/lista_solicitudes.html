@@ -4,7 +4,8 @@
 
 {% block content %}
     <h1>Lista de Solicitudes</h1>
-    <table>
+    <div class="tv-table-scroll">
+    <table class="tv-mobile-cards">
         <thead>
             <tr>
                 <th>N°solicitud</th>
@@ -20,16 +21,19 @@
         <tbody>
             {% for solicitud in solicitudes %}
                 <tr>
-                    <td>00{{ solicitud.consecutivo }}</td>
-                    <td>{{ solicitud.ubicacion_co }}</td>
-                    <td>{{ solicitud.ubicacion_nombre }}</td>
-                    <td>{{ solicitud.fecha_creacion }}</td>
-                    <td>{{ solicitud.solicitado_por }}</td>
-                    <td>{{ solicitud.equipo }}</td>
-                    <td>{{ solicitud.prioridad }}</td>
-                    <td>{{ solicitud.estado }}</td>
+                    <td data-label="N.º solicitud">00{{ solicitud.consecutivo }}</td>
+                    <td data-label="CO">{{ solicitud.ubicacion_co }}</td>
+                    <td data-label="Ubicación">{{ solicitud.ubicacion_nombre }}</td>
+                    <td data-label="Fecha de Creación">{{ solicitud.fecha_creacion }}</td>
+                    <td data-label="Solicitado por">{{ solicitud.solicitado_por }}</td>
+                    <td data-label="Equipo">{{ solicitud.equipo }}</td>
+                    <td data-label="Prioridad">{{ solicitud.prioridad }}</td>
+                    <td data-label="Estado">{{ solicitud.estado }}</td>
                 </tr>
+            {% empty %}
+                <tr><td colspan="8" data-label="Aviso">No hay solicitudes registradas.</td></tr>
             {% endfor %}
         </tbody>
     </table>
+    </div>
 {% endblock %}

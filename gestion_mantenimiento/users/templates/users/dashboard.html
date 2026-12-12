@@ -4,6 +4,57 @@
 
 {% block title %}Dashboard{% endblock %}
 
+{% block extra_css %}
+<style>
+    .dashboard-kpi-grid,
+    .dashboard-chart-grid,
+    .dashboard-kpi-grid > *,
+    .dashboard-chart-grid > * {
+        min-width: 0;
+    }
+
+    .dashboard-plan-chart-container {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    .dashboard-plan-chart {
+        width: min(220px, 100%) !important;
+        height: auto !important;
+        max-width: 100%;
+        aspect-ratio: 1;
+        margin: 0 auto;
+        box-sizing: border-box;
+    }
+
+    .dashboard-welcome h1 {
+        font-size: clamp(1.35rem, 5vw, 2rem) !important;
+        overflow-wrap: anywhere;
+    }
+
+    .tv-dashboard-amount {
+        font-size: clamp(1.15rem, 6vw, 2rem) !important;
+        overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 900px) {
+        .dashboard-kpi-grid,
+        .dashboard-chart-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .dashboard-kpi-grid,
+        .dashboard-chart-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+        }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="dashboard-welcome" style="margin-bottom: 30px;">
     <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px;">
@@ -13,7 +64,7 @@
         </div>
         <div style="background: linear-gradient(135deg, #eef2ff 0%, #eff6ff 100%); border-radius:18px; padding:14px 20px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.05); min-width:220px;">
             <p style="margin:0; color:#475569; font-size:0.95rem;">Porcentaje de cumplimiento</p>
-            <p style="margin:8px 0 0; font-size:2.4rem; font-weight:700; color:#3730a3;">{{ porcentaje_cumplimiento }}%</p>
+            <p class="tv-dashboard-amount" style="margin:8px 0 0; font-size:2.4rem; font-weight:700; color:#3730a3;">{{ porcentaje_cumplimiento }}%</p>
         </div>
     </div>
 </div>
@@ -116,11 +167,11 @@
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:14px;">
         <div style="padding:18px; background:#eef2ff; border-radius:14px;">
             <p style="margin:0; color:#475569;">Horas trabajadas</p>
-            <p style="margin:8px 0 0; font-size:2rem; font-weight:700; color:#3730a3;">{{ horas_semana|floatformat:1 }} h</p>
+            <p class="tv-dashboard-amount" style="margin:8px 0 0; font-size:2rem; font-weight:700; color:#3730a3;">{{ horas_semana|floatformat:1 }} h</p>
         </div>
         <div style="padding:18px; background:#ecfdf5; border-radius:14px;">
             <p style="margin:0; color:#475569;">Registros</p>
-            <p style="margin:8px 0 0; font-size:2rem; font-weight:700; color:#047857;">{{ historial_asistencia|length }}</p>
+            <p class="tv-dashboard-amount" style="margin:8px 0 0; font-size:2rem; font-weight:700; color:#047857;">{{ historial_asistencia|length }}</p>
         </div>
     </div>
 </section>
@@ -219,18 +270,18 @@
                 <span style="color:#059669; font-size:1.2rem; font-weight:700;">{{ ot_finalizada }}</span>
             </div>
         </div>
-        <div style="margin-top: 24px; display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px;">
+        <div class="dashboard-kpi-grid" style="margin-top: 24px; display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px;">
             <div style="background:#eff6ff; border-radius:16px; padding:18px; text-align:center;">
                 <p style="margin:0; color:#475569;">Solicitudes</p>
-                <p style="margin:10px 0 0; font-size:1.6rem; font-weight:700; color:#1d4ed8;">{{ solicitudes_totales }}</p>
+                <p class="tv-dashboard-amount" style="margin:10px 0 0; font-size:1.6rem; font-weight:700; color:#1d4ed8;">{{ solicitudes_totales }}</p>
             </div>
             <div style="background:#eef2ff; border-radius:16px; padding:18px; text-align:center;">
                 <p style="margin:0; color:#475569;">Tareas planificadas</p>
-                <p style="margin:10px 0 0; font-size:1.6rem; font-weight:700; color:#2563eb;">{{ tareas_planificadas }}</p>
+                <p class="tv-dashboard-amount" style="margin:10px 0 0; font-size:1.6rem; font-weight:700; color:#2563eb;">{{ tareas_planificadas }}</p>
             </div>
             <div style="background:#ecfdf5; border-radius:16px; padding:18px; text-align:center;">
                 <p style="margin:0; color:#475569;">Activos detenidos</p>
-                <p style="margin:10px 0 0; font-size:1.6rem; font-weight:700; color:#16a34a;">{{ activos_detenidos }}</p>
+                <p class="tv-dashboard-amount" style="margin:10px 0 0; font-size:1.6rem; font-weight:700; color:#16a34a;">{{ activos_detenidos }}</p>
             </div>
         </div>
     </div>
@@ -261,12 +312,12 @@
             </div>
             <button type="button" id="clearFilters" class="btn" style="padding:12px 20px; border-radius:14px; background:#f8fafc; color:#475569; border:1px solid #cbd5e1;">Limpiar</button>
         </form>
-        <div style="margin-top: 25px; display:grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items:center;">
-            <div style="position:relative; width:100%; min-height:240px; display:flex; align-items:center; justify-content:center; background:#f8fafc; border-radius:20px;">
-                <div id="planChart" style="width:220px; height:220px; border-radius:50%; background: conic-gradient(#2563eb 0 {{ planificadas_pct }}%, #ef4444 {{ planificadas_pct }}% 100%); display:flex; align-items:center; justify-content:center; box-shadow: inset 0 0 0 18px rgba(255,255,255,0.8); transition: background 1.2s cubic-bezier(0.4,0,0.2,1), transform 0.5s ease; transform: scale(1);">
+        <div class="dashboard-chart-grid" style="margin-top: 25px; display:grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items:center;">
+            <div class="dashboard-plan-chart-container" style="position:relative; width:100%; min-height:240px; display:flex; align-items:center; justify-content:center; background:#f8fafc; border-radius:20px;">
+                <div id="planChart" class="dashboard-plan-chart" style="width:220px; height:220px; border-radius:50%; background: conic-gradient(#2563eb 0 {{ planificadas_pct }}%, #ef4444 {{ planificadas_pct }}% 100%); display:flex; align-items:center; justify-content:center; box-shadow: inset 0 0 0 18px rgba(255,255,255,0.8); transition: background 1.2s cubic-bezier(0.4,0,0.2,1), transform 0.5s ease; transform: scale(1);">
                     <div style="width:120px; height:120px; border-radius:50%; background:#ffffff; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:14px; box-shadow: 0 15px 40px rgba(15,23,42,0.08);">
                         <span style="font-size:0.95rem; color:#475569;">Total</span>
-                        <span id="totalTareasCount" style="font-size:1.8rem; font-weight:700; color:#111827;">{{ total_tareas }}</span>
+                        <span id="totalTareasCount" class="tv-dashboard-amount" style="font-size:1.8rem; font-weight:700; color:#111827;">{{ total_tareas }}</span>
                     </div>
                 </div>
             </div>

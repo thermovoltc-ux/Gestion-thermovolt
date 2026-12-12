@@ -122,6 +122,21 @@
     @media (max-width: 900px) { .profit-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .profit-charts { grid-template-columns: 1fr; } }
     @media (max-width: 640px) { .profit-page { padding: 15px; } .profit-header { align-items: start; flex-direction: column; } .profit-period { white-space: normal; } .profit-filters { grid-template-columns: 1fr 1fr; padding: 14px; } .profit-kpis { gap: 10px; } .profit-card { min-height: 105px; padding: 14px; } .profit-card strong { font-size: 19px; } .profit-panel { padding: 15px; } .profit-chart-box { height: 260px; } .profit-detail-heading { align-items: start; flex-direction: column; } .invoice-document { padding: 20px; } .invoice-header { grid-template-columns: 1fr; } }
     @media (max-width: 380px) { .profit-kpis { grid-template-columns: 1fr; } .profit-filters { grid-template-columns: 1fr; } }
+    @media (max-width: 768px) {
+        .profit-detail .tv-table-scroll { overflow: visible; }
+    }
+    @media (max-width: 640px) {
+        .profit-chart-box { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; }
+        .profit-chart-box canvas { max-width: 100%; }
+        .profit-detail-table td.tv-cell-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+        .profit-detail-table td.tv-cell-actions::before { max-width: none; }
+        .profit-detail-table td.tv-cell-actions .profit-action { width: 100%; min-width: 0; min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+        .invoice-upload form { grid-template-columns: minmax(0, 1fr); }
+        .invoice-upload button { width: 100%; min-width: 0; overflow-wrap: anywhere; }
+        .invoice-actions { flex-wrap: wrap; }
+        .invoice-actions .profit-action { flex: 1 1 120px; min-height: 44px; }
+        .invoice-totals p > * { min-width: 0; overflow-wrap: anywhere; }
+    }
     @media print {
         body * { visibility: hidden !important; }
         .invoice-modal, .invoice-modal * { visibility: visible !important; }
@@ -207,8 +222,8 @@
         <div class="profit-detail-heading">
             <div><h2>Detalle de órdenes de trabajo</h2><p>{{ filas|length }} OT(s) en el período seleccionado.</p></div>
         </div>
-        <div class="profit-table-wrap">
-        <table class="profit-table profit-detail-table table-hover">
+        <div class="profit-table-wrap tv-table-scroll">
+        <table class="profit-table profit-detail-table table-hover tv-mobile-cards">
             <thead>
                 <tr>
                     <th>Fecha</th>
@@ -225,21 +240,21 @@
             <tbody>
                 {% for fila in filas %}
                     <tr>
-                        <td>{{ fila.fecha|date:"d/m/Y" }}</td>
-                        <td><span class="profit-ot-number">OT-{{ fila.ot.solicitud.consecutivo }}</span></td>
-                        <td class="profit-name">{{ fila.ot.tecnico_display|default:fila.ot.tecnico_asignado }}</td>
-                        <td>{{ fila.ot.solicitud.ubicacion_nombre|default:"—" }}</td>
+                        <td data-label="Fecha">{{ fila.fecha|date:"d/m/Y" }}</td>
+                        <td data-label="OT"><span class="profit-ot-number">OT-{{ fila.ot.solicitud.consecutivo }}</span></td>
+                        <td class="profit-name" data-label="Técnico">{{ fila.ot.tecnico_display|default:fila.ot.tecnico_asignado }}</td>
+                        <td data-label="Cliente">{{ fila.ot.solicitud.ubicacion_nombre|default:"—" }}</td>
                         {% if fila.costo_nomina != None %}
-                            <td>$ {{ fila.costos_totales|intcomma }}<br><small>Materiales + nómina</small></td>
-                            <td>$ {{ fila.ingreso_total|intcomma }}</td>
-                            <td class="{% if fila.ganancia < 0 %}profit-negative{% else %}profit-positive{% endif %}">$ {{ fila.ganancia|intcomma }}</td>
-                            <td>{% if fila.margen != None %}<span class="profit-margin {% if fila.margen < 0 %}profit-margin-low{% elif fila.margen < 20 %}profit-margin-mid{% else %}profit-margin-high{% endif %}">{{ fila.margen|floatformat:2 }}%</span>{% else %}—{% endif %}</td>
+                            <td data-label="Costos totales">$ {{ fila.costos_totales|intcomma }}<br><small>Materiales + nómina</small></td>
+                            <td data-label="Ingreso total">$ {{ fila.ingreso_total|intcomma }}</td>
+                            <td class="{% if fila.ganancia < 0 %}profit-negative{% else %}profit-positive{% endif %}" data-label="Ganancia estimada">$ {{ fila.ganancia|intcomma }}</td>
+                            <td data-label="Margen">{% if fila.margen != None %}<span class="profit-margin {% if fila.margen < 0 %}profit-margin-low{% elif fila.margen < 20 %}profit-margin-mid{% else %}profit-margin-high{% endif %}">{{ fila.margen|floatformat:2 }}%</span>{% else %}—{% endif %}</td>
                         {% else %}
-                            <td class="profit-pending" title="{{ fila.motivo_sin_calculo }}">Pendiente</td>
-                            <td>$ {{ fila.ingreso_total|intcomma }}</td>
-                            <td class="profit-pending" colspan="2">{{ fila.motivo_sin_calculo }}</td>
+                            <td class="profit-pending" data-label="Costos totales" title="{{ fila.motivo_sin_calculo }}">Pendiente</td>
+                            <td data-label="Ingreso total">$ {{ fila.ingreso_total|intcomma }}</td>
+                            <td class="profit-pending" colspan="2" data-label="Pendiente">{{ fila.motivo_sin_calculo }}</td>
                         {% endif %}
-                        <td>
+                        <td class="tv-cell-actions" data-label="Acciones">
                             <button
                                 type="button"
                                 class="profit-action {% if fila.factura_dian_subida %}profit-action-done{% elif fila.estado_facturacion == 'facturada' %}profit-action-warning{% else %}profit-action-pending{% endif %} btn-ver-factura"
@@ -251,7 +266,7 @@
                         </td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="9" class="profit-muted" style="text-align:center;">No hay OTs cerradas en este período.</td></tr>
+                    <tr><td colspan="9" class="profit-muted" data-label="Aviso" style="text-align:center;">No hay OTs cerradas en este período.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
