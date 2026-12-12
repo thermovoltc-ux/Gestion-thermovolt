@@ -361,16 +361,17 @@ AUTHENTICATION_BACKENDS = (
 
 SITE_ID = 1
 
-LOGIN_REDIRECT_URL = '/'
+LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = '/'
 
-LOGIN_URL = '/accounts/login/'
+LOGIN_URL = 'custom_login'
 
 # Configuración de Allauth
 ACCOUNT_EMAIL_VERIFICATION = 'none'  # No requerir verificación de email
 ACCOUNT_AUTHENTICATION_METHOD = 'username_email'
 ACCOUNT_EMAIL_REQUIRED = True
 ACCOUNT_USERNAME_REQUIRED = True
+ACCOUNT_SESSION_REMEMBER = True
 
 # Configuración de Site ID - importante para allauth
 SITE_ID = 1

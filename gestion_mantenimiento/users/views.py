@@ -13,6 +13,8 @@ from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.core.mail import EmailMultiAlternatives
 from django.conf import settings
@@ -59,7 +61,56 @@ def register(request):
         'register_form': form
     })
 
+def _alcance_valido_para_sesion(request):
+    if not request.user.is_authenticated:
+        return False
+    alcance = obtener_alcance(request)
+    if alcance.rol == 'desconocido':
+        return False
+    if alcance.rol == 'administrador':
+        centro_id = request.session.get('centro_operaciones_id')
+        codigo_co = (request.session.get('co') or '').strip()
+        if centro_id:
+            try:
+                centro_id_int = int(centro_id)
+            except (TypeError, ValueError):
+                return False
+            return CentroOperaciones.objects.filter(
+                pk=centro_id_int,
+                activo=True,
+            ).exists()
+        if codigo_co:
+            return CentroOperaciones.objects.filter(
+                codigo__iexact=codigo_co,
+                activo=True,
+            ).exists()
+        return False
+    return True
+
+
+def _obtener_next_seguro(request):
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return next_url
+    return 'dashboard'
+
+
+@never_cache
+def root_redirect(request):
+    if _alcance_valido_para_sesion(request):
+        return redirect('dashboard')
+    return redirect('custom_login')
+
+
+@never_cache
 def custom_login(request):
+    if request.method != 'POST' and _alcance_valido_para_sesion(request):
+        return redirect(_obtener_next_seguro(request))
+
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
@@ -104,7 +155,7 @@ def custom_login(request):
                 if centro_operaciones:
                     request.session['centro_operaciones_id'] = centro_operaciones.pk
                 request.session['tipo_cuenta'] = alcance.rol
-                return redirect('dashboard')
+                return redirect(_obtener_next_seguro(request))
     else:
         form = CustomAuthenticationForm()
     

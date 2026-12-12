@@ -36,6 +36,7 @@ class CustomAuthenticationForm(AuthenticationForm):
 
     remember_me = forms.BooleanField(
         required=False,
+        initial=True,
         label='Recordarme en este dispositivo',
     )
     tipo_cuenta = forms.ChoiceField(
