@@ -19,6 +19,9 @@ document.addEventListener('DOMContentLoaded', function () {
         : {};
     const catalogPanel = addModal.querySelector('[data-materials-panel="catalog"]');
     const purchaseForm = addModal.querySelector('[data-quick-purchase-form]');
+    const purchaseError = purchaseForm
+        ? purchaseForm.querySelector('[data-purchase-error]')
+        : null;
     const modeButtons = Array.from(addModal.querySelectorAll('[data-materials-mode]'));
     const quantityInput = document.getElementById('input-cantidad');
     const photoInput = document.getElementById('input-foto-factura');
@@ -27,6 +30,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const addButton = document.getElementById('btn-guardar-material');
     let activeTrigger = null;
     let requestInProgress = false;
+    let purchaseRequestInProgress = false;
     const numberFormat = new Intl.NumberFormat('es-CO', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
@@ -92,7 +96,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function displayErrors(target, payload) {
         if (payload && payload.errors) {
-            target.textContent = Object.values(payload.errors).flat().join(' ');
+            target.textContent = Object.values(payload.errors)
+                .flatMap(function (errors) {
+                    return Array.isArray(errors) ? errors : [errors];
+                })
+                .map(function (error) {
+                    return typeof error === 'string'
+                        ? error
+                        : (error && error.message) || JSON.stringify(error);
+                })
+                .join(' ');
         } else {
             target.textContent = (payload && (payload.error || payload.message))
                 || 'No se pudo completar la operación.';
@@ -173,8 +186,11 @@ document.addEventListener('DOMContentLoaded', function () {
             || (pageContainer && pageContainer.dataset.materialPurchaseUrl);
         addModal.dataset.materialAddUrl = endpoint || '';
         addModal.dataset.materialCreateUrl = createEndpoint || '';
-        purchaseForm.action = purchaseEndpoint || '#';
+        purchaseForm.action = purchaseEndpoint
+            || purchaseForm.getAttribute('action')
+            || '#';
         addError.textContent = '';
+        if (purchaseError) purchaseError.textContent = '';
         setMaterialsMode('catalog');
         updateAvailableStock();
         showModal(addModal);
@@ -200,6 +216,57 @@ document.addEventListener('DOMContentLoaded', function () {
         .addEventListener('click', function () {
             hideModal(addModal);
         });
+
+    purchaseForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        if (purchaseRequestInProgress) return;
+
+        if (purchaseError) purchaseError.textContent = '';
+        const submitButton = purchaseForm.querySelector('[type="submit"]');
+        if (submitButton) submitButton.disabled = true;
+        purchaseRequestInProgress = true;
+
+        try {
+            const response = await fetch(purchaseForm.action, {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json',
+                },
+                body: new FormData(purchaseForm),
+                credentials: 'same-origin',
+            });
+            let material;
+            try {
+                material = await response.json();
+            } catch {
+                throw { error: 'El servidor no devolvió una respuesta JSON válida.' };
+            }
+            if (!response.ok || !material.ok) {
+                throw material;
+            }
+
+            appendMaterialRow(material);
+            if (activeTrigger && activeTrigger.dataset.materialCount !== undefined) {
+                const count = Number(activeTrigger.dataset.materialCount) + 1;
+                activeTrigger.dataset.materialCount = String(count);
+                activeTrigger.textContent = `➕ Materiales (${count})`;
+            }
+            purchaseForm.reset();
+            const productInput = purchaseForm.querySelector('[name="producto"]');
+            if (productInput) {
+                productInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            hideModal(addModal);
+        } catch (error) {
+            if (purchaseError) {
+                displayErrors(purchaseError, error);
+            }
+        } finally {
+            purchaseRequestInProgress = false;
+            if (submitButton) submitButton.disabled = false;
+        }
+    });
 
     function findMaterialOption(name) {
         const normalizedName = normalizeSearchText(name.trim());

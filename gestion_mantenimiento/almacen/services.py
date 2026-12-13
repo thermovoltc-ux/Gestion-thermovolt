@@ -658,11 +658,11 @@ def registrar_compra_rapida_campo_ot(
     recepcion = RecepcionCompra.objects.create(
         proveedor=proveedor,
         bodega_destino=bodega,
-        numero_factura=numero_factura,
+        numero_factura=numero_factura or '',
         archivo_soporte=archivo_soporte,
         es_compra_campo=True,
         orden_trabajo=ot,
-        observaciones=observaciones,
+        observaciones=observaciones or '',
         registrado_por=usuario,
     )
     DetalleRecepcionCompra.objects.create(
@@ -682,8 +682,8 @@ def registrar_compra_rapida_campo_ot(
         proveedor=proveedor,
         orden_trabajo=ot,
         recepcion=recepcion,
-        documento_referencia=numero_factura,
-        observaciones=observaciones,
+        documento_referencia=numero_factura or '',
+        observaciones=observaciones or '',
     )
 
     material = sincronizar_material_desde_producto(
@@ -703,14 +703,14 @@ def registrar_compra_rapida_campo_ot(
         foto_factura=(
             recepcion.archivo_soporte.name
             if recepcion.archivo_soporte
-            else None
+            else ''
         ),
         precio_venta_aplicado=(
             precio_venta_desde_costo(costo_unitario, material.categoria)
             if aplicar_margen
             else costo_unitario
         ),
-        observaciones=observaciones,
+        observaciones=observaciones or '',
     )
     costo_salida = producto.costo_promedio_actual
     MovimientoInventario.objects.create(

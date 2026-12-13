@@ -28,6 +28,11 @@
     display: none !important;
 }
 
+[data-materials-panel][hidden],
+.materiales-ot-purchase-form[hidden] {
+    display: none !important;
+}
+
 .materiales-ot-modal {
     position: fixed;
     inset: 0;
@@ -170,6 +175,19 @@
     margin: 0 0 1rem;
     color: #475569;
     overflow-wrap: anywhere;
+}
+
+#modal-agregar-material .materiales-ot-purchase-form:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
 }
 
 @media (max-width: 600px) {

@@ -721,6 +721,17 @@ class AlmacenProServicesTests(TestCase):
             estado=estado,
         )
 
+    def test_ensuring_toolbag_sanitizes_and_limits_long_username_code(self):
+        tecnico = get_user_model().objects.create_user(
+            username=f'tecnico-{"a" * 100}-/campo',
+            password='test-password',
+        )
+
+        maletin = asegurar_maletin_tecnico(tecnico)
+
+        self.assertLessEqual(len(maletin.codigo), 50)
+        self.assertRegex(maletin.codigo, r'^MAL-[a-z0-9-]+$')
+
     def crear_material(self, codigo='MAT-PRO-001'):
         return Material.objects.create(
             codigo=codigo,

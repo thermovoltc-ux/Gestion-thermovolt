@@ -399,19 +399,23 @@ class Material(models.Model):
 
         nombre_normalizado = unicodedata.normalize('NFKD', self.nombre)
         nombre_ascii = nombre_normalizado.encode('ascii', 'ignore').decode('ascii')
-        palabras = re.findall(r'[A-Za-z0-9]+', nombre_ascii.upper())
+        palabras = re.findall(r'[A-Z]+', nombre_ascii.upper())
         palabras_utiles = [
             palabra
             for palabra in palabras
-            if palabra not in {'DE', 'DEL', 'LA', 'LAS', 'EL', 'LOS', 'Y', 'EN'}
+            if palabra not in {
+                'DE', 'DEL', 'LA', 'LAS', 'EL', 'LOS', 'Y', 'EN',
+                'PARA', 'CON', 'POR', 'A',
+            }
         ]
         if len(palabras_utiles) >= 2:
             iniciales = ''.join(palabra[0] for palabra in palabras_utiles[:2])
+        elif palabras_utiles:
+            iniciales = palabras_utiles[0][:3]
+        elif palabras:
+            iniciales = palabras[0][:3]
         else:
-            palabra = palabras_utiles[0] if palabras_utiles else (palabras[0] if palabras else '')
-            iniciales = palabra[:3]
-        if not iniciales:
-            raise ValueError('El nombre del material debe contener letras o números.')
+            iniciales = 'GEN'
 
         base = f'{prefijo}{iniciales}'
         codigos_existentes = type(self).objects.filter(
@@ -420,7 +424,7 @@ class Material(models.Model):
         ).values_list('codigo', flat=True)
         consecutivo_maximo = 0
         for codigo_existente in codigos_existentes:
-            coincidencia = re.search(r'(\d+)$', codigo_existente)
+            coincidencia = re.fullmatch(r'[A-Z]{2,4}(\d{1,4})', codigo_existente)
             if coincidencia:
                 consecutivo_maximo = max(
                     consecutivo_maximo,
@@ -428,11 +432,12 @@ class Material(models.Model):
                 )
 
         consecutivo = consecutivo_maximo + 1
-        while True:
-            codigo = f'{base}{consecutivo:02d}'
+        while consecutivo <= 9999:
+            codigo = f'{base}{consecutivo:03d}'
             if not type(self).objects.filter(codigo=codigo).exists():
                 return codigo
             consecutivo += 1
+        raise ValueError('Se alcanzó el máximo de consecutivos disponibles para materiales.')
 
     def save(self, *args, **kwargs):
         if not self._state.adding or self.codigo:

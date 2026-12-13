@@ -5,7 +5,7 @@
 {% block title %}Órdenes de Trabajo Asignadas{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/materiales_ot.css' %}">
+<link rel="stylesheet" href="{% static 'css/materiales_ot.css' %}?v=20261212-r3">
 <div class="assigned-ot-page ds-fade-in" data-vista-inicial="{{ vista_calendario|yesno:'calendar,table' }}">
     <div class="page-header">
         <div>
@@ -123,7 +123,7 @@
 {% block extra_js %}
 <script src="{% static 'js/listar_ot_page.js' %}"></script>
 {% if puede_cargar_materiales %}
-<script src="{% static 'js/materiales_ot.js' %}"></script>
-<script src="{% static 'js/compra_rapida_campo_ot.js' %}" defer></script>
+<script src="{% static 'js/materiales_ot.js' %}?v=20261212-r3"></script>
+<script src="{% static 'js/compra_rapida_campo_ot.js' %}?v=20261212-r3" defer></script>
 {% endif %}
 {% endblock %}

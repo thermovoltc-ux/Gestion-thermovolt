@@ -1861,6 +1861,62 @@ class MaterialOTAjaxTests(TestCase):
             Decimal('0.000'),
         )
 
+    def test_field_purchase_ajax_without_attachment_returns_json_and_empty_file_name(self):
+        self.ot.estado = self.estado_en_proceso
+        self.ot.save(update_fields=['estado'])
+
+        response = self.client.post(
+            reverse('compra_rapida_campo_ot', args=[self.ot.pk]),
+            {
+                'nombre_producto': 'Compra AJAX sin soporte',
+                'cantidad': '1.00',
+                'costo_unitario': '25.00',
+            },
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            HTTP_ACCEPT='application/json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.json()['ok'])
+        material_ot = MaterialOT.objects.get(orden_trabajo=self.ot)
+        self.assertEqual(material_ot.foto_factura.name, '')
+        self.assertIsNotNone(material_ot.foto_factura.name)
+
+    def test_field_purchase_ajax_returns_controlled_error_when_storage_fails(self):
+        self.ot.estado = self.estado_en_proceso
+        self.ot.save(update_fields=['estado'])
+
+        with patch.object(
+            GoogleDriveMediaStorage,
+            '_save',
+            side_effect=RuntimeError('Google Drive no disponible'),
+        ):
+            response = self.client.post(
+                reverse('compra_rapida_campo_ot', args=[self.ot.pk]),
+                {
+                    'nombre_producto': 'Compra AJAX con error de storage',
+                    'cantidad': '1.00',
+                    'costo_unitario': '25.00',
+                    'archivo_soporte': SimpleUploadedFile(
+                        'factura.png',
+                        b'contenido',
+                        content_type='image/png',
+                    ),
+                },
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                HTTP_ACCEPT='application/json',
+            )
+
+        self.assertEqual(response.status_code, 502)
+        self.assertFalse(response.json()['ok'])
+        self.assertIn('archivo_soporte', response.json()['errors'])
+        self.assertFalse(
+            RecepcionCompra.objects.filter(
+                orden_trabajo=self.ot,
+                es_compra_campo=True,
+            ).exists()
+        )
+
     def test_repeated_identical_add_request_reuses_existing_ot_material(self):
         url = reverse('agregar_material_ot', args=[self.ot.pk])
         payload = {
@@ -2112,7 +2168,7 @@ class MaterialOTAjaxTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 201)
-        material = Material.objects.get(codigo='SCOR01')
+        material = Material.objects.get(codigo='SCOR001')
         self.assertEqual(material.precio_venta_sugerido, Decimal('7.00'))
         self.assertEqual(material.categoria, 'servicios')
 
@@ -2124,7 +2180,7 @@ class MaterialOTAjaxTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 201)
-        material = Material.objects.get(codigo='RMC01')
+        material = Material.objects.get(codigo='RMC001')
         self.assertEqual(
             material.precio_venta_sugerido,
             Decimal('14285714285.70'),
@@ -2144,9 +2200,9 @@ class MaterialOTAjaxTests(TestCase):
         segunda_respuesta = crear_material()
 
         self.assertEqual(primera_respuesta.status_code, 201)
-        self.assertEqual(primera_respuesta.json()['codigo'], 'RPV01')
+        self.assertEqual(primera_respuesta.json()['codigo'], 'RPV001')
         self.assertEqual(segunda_respuesta.status_code, 201)
-        self.assertEqual(segunda_respuesta.json()['codigo'], 'RPV02')
+        self.assertEqual(segunda_respuesta.json()['codigo'], 'RPV002')
         self.assertFalse(MaterialForm().fields.get('codigo'))
 
     def test_catalog_code_sequence_increments_globally_across_category_initials(self):
@@ -2181,9 +2237,9 @@ class MaterialOTAjaxTests(TestCase):
         )
         material_mismas_iniciales_siguiente.save()
 
-        self.assertEqual(material_iniciales_distintas.codigo, 'RKE02')
-        self.assertEqual(material_mismas_iniciales.codigo, 'RRR03')
-        self.assertEqual(material_mismas_iniciales_siguiente.codigo, 'RRR04')
+        self.assertEqual(material_iniciales_distintas.codigo, 'RKE002')
+        self.assertEqual(material_mismas_iniciales.codigo, 'RRR003')
+        self.assertEqual(material_mismas_iniciales_siguiente.codigo, 'RRR004')
 
     def test_catalog_codes_and_suggested_prices_follow_each_category(self):
         Material.objects.create(
@@ -2194,11 +2250,11 @@ class MaterialOTAjaxTests(TestCase):
             precio_venta_sugerido=Decimal('1.43'),
         )
         casos = [
-            ('repuestos', 'Pulsador Verde', 'RPV02'),
-            ('servicios', 'Rectificación de buje', 'SRB01'),
-            ('frio', 'Cambio de compresor', 'FCC01'),
-            ('maquinaria', 'Motor', 'MMOT01'),
-            ('locativos', 'Pintura pared', 'LPP01'),
+            ('repuestos', 'Pulsador Verde', 'RPV002'),
+            ('servicios', 'Rectificación de buje', 'SRB001'),
+            ('frio', 'Cambio de compresor', 'FCC001'),
+            ('maquinaria', 'Motor', 'MMOT001'),
+            ('locativos', 'Pintura pared', 'LPP001'),
         ]
 
         for categoria, nombre, codigo_esperado in casos:
@@ -2220,6 +2276,85 @@ class MaterialOTAjaxTests(TestCase):
                 if categoria in {'repuestos', 'maquinaria', 'frio', 'locativos'}:
                     expected_price = Decimal('10.00')
                 self.assertEqual(material.precio_venta_sugerido, expected_price)
+
+    def test_catalog_code_ignores_digits_and_corrupt_long_codes(self):
+        Material.objects.create(
+            codigo='RRT1166153363639',
+            categoria='repuestos',
+            nombre='Código histórico corrupto',
+            costo_base=Decimal('1.00'),
+            precio_venta_sugerido=Decimal('1.43'),
+        )
+
+        material = Material(
+            categoria='repuestos',
+            nombre='Rele termico 7 a 10A',
+            costo_base=Decimal('7.00'),
+            precio_venta_sugerido=Decimal('10.00'),
+        )
+        material.save()
+
+        self.assertEqual(material.codigo, 'RRT001')
+
+        material_sin_letras = Material(
+            categoria='repuestos',
+            nombre='12345 - 67',
+            costo_base=Decimal('7.00'),
+            precio_venta_sugerido=Decimal('10.00'),
+        )
+        material_sin_letras.save()
+        self.assertEqual(material_sin_letras.codigo, 'RGEN002')
+
+    def test_migration_repairs_long_material_codes_and_is_idempotent(self):
+        from importlib import import_module
+
+        from django.apps import apps
+        from django.db import connection
+
+        old_code = 'RRT1166153363639'
+        material = Material.objects.create(
+            codigo=old_code,
+            categoria='repuestos',
+            nombre='Rele termico 7 a 10A',
+            costo_base=Decimal('7.00'),
+            precio_venta_sugerido=Decimal('10.00'),
+        )
+        product_category = CategoriaProducto.objects.create(
+            nombre='Categoría prueba migración código largo',
+        )
+        product = Producto.objects.create(
+            codigo=old_code,
+            nombre=material.nombre,
+            categoria=product_category,
+            unidad_medida='Unidad',
+            material_asociado=material,
+        )
+        material_ot = MaterialOT.objects.create(
+            orden_trabajo=self.ot,
+            material=material,
+            codigo_snapshot=old_code,
+            cantidad=Decimal('1.00'),
+            costo_real=Decimal('7.00'),
+            precio_venta_aplicado=Decimal('10.00'),
+        )
+        migration = import_module(
+            'gestion_mantenimiento.Gestion_ot.migrations.'
+            '0030_reparar_codigos_material_corruptos',
+        )
+        schema_editor = SimpleNamespace(connection=connection)
+
+        migration.forwards(apps, schema_editor)
+
+        material.refresh_from_db()
+        product.refresh_from_db()
+        material_ot.refresh_from_db()
+        self.assertEqual(material.codigo, 'RRT001')
+        self.assertEqual(product.codigo, material.codigo)
+        self.assertEqual(material_ot.codigo_snapshot, material.codigo)
+
+        migration.forwards(apps, schema_editor)
+        material.refresh_from_db()
+        self.assertEqual(material.codigo, 'RRT001')
 
     def test_closure_page_renders_material_catalog_and_table(self):
         Material.objects.create(
@@ -3503,8 +3638,8 @@ class RentabilidadAdminTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.json()['codigo'], 'RRA01')
-        material = Material.objects.get(codigo='RRA01')
+        self.assertEqual(response.json()['codigo'], 'RRA001')
+        material = Material.objects.get(codigo='RRA001')
         self.assertEqual(
             material.precio_venta_sugerido,
             Decimal('100.00'),

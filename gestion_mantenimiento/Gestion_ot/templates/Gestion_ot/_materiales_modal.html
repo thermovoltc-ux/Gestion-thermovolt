@@ -62,7 +62,7 @@
             <button type="button" class="cierre-ot-btn cierre-ot-btn-primary" id="btn-guardar-material">Guardar material</button>
         </div>
         </div>
-        <form method="post" enctype="multipart/form-data" action="#" class="materiales-ot-purchase-form" data-materials-panel="purchase" data-quick-purchase-form hidden>
+        <form method="post" enctype="multipart/form-data" action="{% if ot %}{% url 'compra_rapida_campo_ot' ot.id %}{% else %}#{% endif %}" class="materiales-ot-purchase-form" data-materials-panel="purchase" data-quick-purchase-form hidden>
             {% csrf_token %}
             <p class="materiales-ot-purchase-note">Registra la compra en ferretería y su consumo inmediato en esta OT.</p>
             <div class="materiales-ot-field">
@@ -98,6 +98,7 @@
                 {{ compra_rapida_form.observaciones.label_tag }}
                 {{ compra_rapida_form.observaciones }}
             </div>
+            <div class="materiales-ot-error" data-purchase-error role="alert" aria-live="polite"></div>
             <div class="materiales-ot-actions">
                 <button type="button" class="cierre-ot-btn cierre-ot-btn-secondary" data-cancel-material-purchase>Cancelar</button>
                 <button type="submit" class="cierre-ot-btn cierre-ot-btn-primary">Registrar compra y consumo</button>

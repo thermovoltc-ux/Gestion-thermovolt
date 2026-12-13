@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse, FileResponse, Http404, StreamingHttpResponse, HttpResponseBadRequest
 from django.views.decorators.http import require_GET, require_POST
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 import json
 import mimetypes
 from decimal import Decimal, ROUND_HALF_UP
@@ -53,6 +53,7 @@ import logging
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.core.serializers.json import DjangoJSONEncoder
 from django.utils.dateparse import parse_date
 from docx import Document
@@ -94,6 +95,7 @@ from gestion_mantenimiento.almacen.services import (
 )
 from .pricing import precio_venta_desde_costo as _precio_venta_desde_costo
 from googleapiclient.errors import HttpError
+from google.auth.exceptions import GoogleAuthError
 
 
 def _ordenes_filtradas_por_co(request, queryset=None):
@@ -3144,9 +3146,40 @@ def agregar_material_rapido_ot(request, ot_id):
     )
 
 
+def _redirect_compra_rapida_campo(request, ot, es_admin):
+    target = request.POST.get('next') or request.headers.get('Referer', '')
+    target_path = ''
+    if target and url_has_allowed_host_and_scheme(
+        target,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        target_path = urlparse(target).path
+
+    listar_path = reverse('listar_ot')
+    cierre_path = reverse('cierre_ot', args=[ot.pk])
+    admin_path = reverse('gestionar_ot_admin', args=[ot.pk])
+    if target_path == listar_path:
+        return redirect(target)
+    if target_path == cierre_path:
+        return redirect(target)
+    if es_admin and (
+        target_path == admin_path
+        or CierreOt.objects.filter(orden_trabajo=ot).exists()
+    ):
+        return redirect('gestionar_ot_admin', ot_id=ot.pk)
+    if es_admin:
+        return redirect('listar_ot')
+    return redirect('cierre_ot', ot_id=ot.pk)
+
+
 @login_required
 @require_POST
 def compra_rapida_campo_ot(request, ot_id):
+    is_ajax = (
+        request.headers.get('x-requested-with') == 'XMLHttpRequest'
+        or 'application/json' in request.headers.get('Accept', '').lower()
+    )
     es_admin = _es_admin_rentabilidad(request)
     if es_admin:
         ot = get_object_or_404(
@@ -3154,7 +3187,19 @@ def compra_rapida_campo_ot(request, ot_id):
             pk=ot_id,
         )
     else:
-        ot = _ot_tecnico_en_proceso(request, ot_id)
+        ot = get_object_or_404(
+            _ordenes_visibles_para_usuario(request),
+            pk=ot_id,
+        )
+        if _ot_es_solo_lectura(ot):
+            error = 'Esta OT está en modo solo lectura.'
+            if is_ajax:
+                return JsonResponse(
+                    {'ok': False, 'error': error, 'errors': {}},
+                    status=400,
+                )
+            messages.error(request, error)
+            return _redirect_compra_rapida_campo(request, ot, es_admin)
 
     form = CompraRapidaCampoOTForm(
         request.POST,
@@ -3162,14 +3207,21 @@ def compra_rapida_campo_ot(request, ot_id):
         permitir_margen=es_admin,
     )
     if not form.is_valid():
+        error = 'No se pudo registrar la compra rápida.'
+        if is_ajax:
+            return JsonResponse(
+                {
+                    'ok': False,
+                    'error': error,
+                    'errors': form.errors.get_json_data(),
+                },
+                status=400,
+            )
         messages.error(
             request,
-            f'No se pudo registrar la compra rápida: {form.errors.as_text()}',
+            f'{error} {form.errors.as_text()}',
         )
-        return redirect(
-            'gestionar_ot_admin' if es_admin else 'cierre_ot',
-            ot_id=ot.pk,
-        )
+        return _redirect_compra_rapida_campo(request, ot, es_admin)
 
     try:
         with transaction.atomic():
@@ -3191,7 +3243,7 @@ def compra_rapida_campo_ot(request, ot_id):
                         unidad_medida='Unidad',
                     )
 
-            registrar_compra_rapida_campo_ot(
+            material_ot, _ = registrar_compra_rapida_campo_ot(
                 orden_trabajo=ot,
                 producto=producto,
                 cantidad=form.cleaned_data['cantidad'],
@@ -3209,20 +3261,52 @@ def compra_rapida_campo_ot(request, ot_id):
             if isinstance(exc, ValidationError)
             else 'No se pudo guardar el producto o la compra.'
         )
+        if is_ajax:
+            errors = (
+                exc.message_dict
+                if isinstance(exc, ValidationError) and hasattr(exc, 'message_dict')
+                else {}
+            )
+            return JsonResponse(
+                {'ok': False, 'error': detalle, 'errors': errors},
+                status=400,
+            )
         messages.error(request, f'No se pudo registrar la compra rápida: {detalle}')
-        return redirect(
-            'gestionar_ot_admin' if es_admin else 'cierre_ot',
-            ot_id=ot.pk,
+        return _redirect_compra_rapida_campo(request, ot, es_admin)
+    except (
+        GoogleAuthError,
+        HttpError,
+        ImproperlyConfigured,
+        OSError,
+        RuntimeError,
+    ):
+        logger.exception(
+            'Fallo de almacenamiento al registrar compra rápida para OT %s',
+            ot.pk,
         )
+        error = 'No se pudo guardar el soporte de la compra. Intenta nuevamente.'
+        if is_ajax:
+            return JsonResponse(
+                {
+                    'ok': False,
+                    'error': error,
+                    'errors': {'archivo_soporte': [error]},
+                },
+                status=502,
+            )
+        messages.error(request, error)
+        return _redirect_compra_rapida_campo(request, ot, es_admin)
 
+    if is_ajax:
+        return JsonResponse(
+            _respuesta_material_ot(material_ot, duplicado=False),
+            status=201,
+        )
     messages.success(
         request,
         'Compra de campo registrada y vinculada a la orden de trabajo.',
     )
-    return redirect(
-        'gestionar_ot_admin' if es_admin else 'cierre_ot',
-        ot_id=ot.pk,
-    )
+    return _redirect_compra_rapida_campo(request, ot, es_admin)
 
 
 @login_required
