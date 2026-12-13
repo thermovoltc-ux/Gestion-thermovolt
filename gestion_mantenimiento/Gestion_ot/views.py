@@ -2082,7 +2082,7 @@ def actualizar_material_ot_admin(request, ot_id, material_ot_id):
     try:
         with transaction.atomic():
             material_ot = get_object_or_404(
-                MaterialOT.objects.select_for_update().select_related(
+                MaterialOT.objects.select_for_update(of=('self',)).select_related(
                     'orden_trabajo',
                     'producto_almacen',
                     'bodega_origen',
@@ -2158,6 +2158,16 @@ def actualizar_material_ot_admin(request, ot_id, material_ot_id):
             request,
             f'No se pudo actualizar el material: {" ".join(exc.messages)}',
         )
+    except IntegrityError:
+        logger.exception(
+            'Error de integridad al actualizar MaterialOT %s de OT %s',
+            material_ot_id,
+            ot_id,
+        )
+        messages.error(
+            request,
+            'No se pudo actualizar el material por un conflicto de datos. Inténtalo de nuevo.',
+        )
     return redirect('gestionar_ot_admin', ot_id=ot_id)
 
 
@@ -2167,41 +2177,60 @@ def eliminar_material_ot_admin(request, ot_id, material_ot_id):
     if not _es_admin_rentabilidad(request):
         return redirect('dashboard')
 
-    with transaction.atomic():
-        material_ot = get_object_or_404(
-            MaterialOT.objects.select_for_update().select_related(
-                'orden_trabajo',
-                'producto_almacen',
-                'bodega_origen',
-            ).filter(
-                orden_trabajo__in=_ordenes_filtradas_por_co(request),
-            ),
-            pk=material_ot_id,
-            orden_trabajo_id=ot_id,
+    try:
+        with transaction.atomic():
+            material_ot = get_object_or_404(
+                MaterialOT.objects.select_for_update(of=('self',)).select_related(
+                    'orden_trabajo',
+                    'producto_almacen',
+                    'bodega_origen',
+                ).filter(
+                    orden_trabajo__in=_ordenes_filtradas_por_co(request),
+                ),
+                pk=material_ot_id,
+                orden_trabajo_id=ot_id,
+            )
+            if material_ot.producto_almacen_id:
+                producto = Producto.objects.select_for_update().get(
+                    pk=material_ot.producto_almacen_id,
+                )
+                bodega = (
+                    material_ot.bodega_origen
+                    if material_ot.bodega_origen_id
+                    else Bodega.obtener_principal()
+                )
+                MovimientoInventario.objects.create(
+                    producto=producto,
+                    bodega=bodega,
+                    tipo=MovimientoInventario.ENTRADA,
+                    origen_operacion=MovimientoInventario.REINTEGRO_OT,
+                    cantidad=material_ot.cantidad,
+                    costo_unitario=material_ot.costo_real,
+                    usuario=request.user,
+                    orden_trabajo=material_ot.orden_trabajo,
+                    documento_referencia=f'OT-{ot_id}',
+                    observaciones=(
+                        f'Reintegro por eliminación de MaterialOT #{material_ot.pk}.'
+                    ),
+                )
+            material_ot.delete()
+    except ValidationError as exc:
+        messages.error(
+            request,
+            f'No se pudo eliminar el material: {" ".join(exc.messages)}',
         )
-        if material_ot.producto_almacen_id:
-            producto = Producto.objects.select_for_update().get(
-                pk=material_ot.producto_almacen_id,
-            )
-            bodega = (
-                material_ot.bodega_origen
-                if material_ot.bodega_origen_id
-                else Bodega.obtener_principal()
-            )
-            MovimientoInventario.objects.create(
-                producto=producto,
-                bodega=bodega,
-                tipo=MovimientoInventario.ENTRADA,
-                origen_operacion=MovimientoInventario.REINTEGRO_OT,
-                cantidad=material_ot.cantidad,
-                costo_unitario=material_ot.costo_real,
-                usuario=request.user,
-                orden_trabajo=material_ot.orden_trabajo,
-                documento_referencia=f'OT-{ot_id}',
-                observaciones=f'Reintegro por eliminación de MaterialOT #{material_ot.pk}.',
-            )
-        material_ot.delete()
-    messages.success(request, 'Se eliminó el material de esta OT.')
+    except IntegrityError:
+        logger.exception(
+            'Error de integridad al eliminar MaterialOT %s de OT %s',
+            material_ot_id,
+            ot_id,
+        )
+        messages.error(
+            request,
+            'No se pudo eliminar el material por un conflicto de datos. Inténtalo de nuevo.',
+        )
+    else:
+        messages.success(request, 'Se eliminó el material de esta OT.')
     return redirect('gestionar_ot_admin', ot_id=ot_id)
 
 

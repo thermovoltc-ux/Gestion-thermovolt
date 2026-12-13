@@ -21,6 +21,11 @@
     .admin-ot-table th, .admin-ot-table td { border-bottom: 1px solid #e2e8f0; padding: 10px; text-align: left; vertical-align: middle; }
     .admin-ot-table th { background: #f1f5f9; }
     .admin-ot-table input, .admin-ot-billing input, .admin-ot-billing select { box-sizing: border-box; width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .admin-ot-material-info { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+    .admin-ot-material-code { display: inline-block; max-width: 100%; padding: 2px 6px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: .75rem; white-space: nowrap; }
+    .admin-ot-material-form { width: 100%; min-width: 0; }
+    .admin-ot-material-fields { display: grid; grid-template-columns: repeat(3,minmax(110px,1fr)); gap: 8px; width: 100%; min-width: 0; }
+    .admin-ot-material-fields label { min-width: 0; }
     .admin-ot-add-material { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 12px; align-items: end; margin-top: 18px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
     .admin-ot-add-material label { display: block; font-weight: 600; }
     .admin-ot-add-material input, .admin-ot-add-material select, .admin-ot-add-material textarea { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 9px; border: 1px solid #cbd5e1; border-radius: 6px; }
@@ -50,6 +55,11 @@
     @media (max-width: 768px) {
         .admin-ot-table.tv-mobile-cards { min-width: 0; }
         .admin-ot-table-wrap { max-width: 100%; }
+        .admin-ot-material-form, .admin-ot-material-fields { width: 100%; min-width: 0; }
+        .admin-ot-material-fields { grid-template-columns: minmax(0,1fr); }
+        .admin-ot-material-fields label, .admin-ot-material-fields input { min-width: 0; }
+        .admin-ot-material-info { flex: 1 1 0; overflow-wrap: anywhere; }
+        .admin-ot-material-code { white-space: nowrap; }
         .admin-ot-add-material, .admin-service-form { grid-template-columns: minmax(0,1fr); }
         .admin-ot-actions { flex-wrap: wrap; }
     }
@@ -104,11 +114,16 @@
                 <tbody>
                     {% for fila in filas_materiales %}
                         <tr>
-                            <td data-label="Material">{{ fila.material_ot.nombre_historico }}<br><small>{{ fila.material_ot.codigo_historico }}</small></td>
+                            <td data-label="Material">
+                                <div class="admin-ot-material-info">
+                                    <span>{{ fila.material_ot.nombre_historico }}</span>
+                                    <small class="admin-ot-material-code">{{ fila.material_ot.codigo_historico }}</small>
+                                </div>
+                            </td>
                             <td data-label="Cantidad, costo y precio de venta" colspan="3">
                                 <form method="post" action="{% url 'actualizar_material_ot_admin' ot.pk fila.material_ot.pk %}" class="admin-ot-material-form">
                                     {% csrf_token %}
-                                    <div style="display:grid;grid-template-columns:repeat(3,minmax(110px,1fr));gap:8px;">
+                                    <div class="admin-ot-material-fields">
                                         <label>{{ fila.form.cantidad.label }}{{ fila.form.cantidad }}{{ fila.form.cantidad.errors }}</label>
                                         <label>{{ fila.form.costo_real.label }}{{ fila.form.costo_real }}{{ fila.form.costo_real.errors }}</label>
                                         <label>{{ fila.form.precio_venta_aplicado.label }}{{ fila.form.precio_venta_aplicado }}{{ fila.form.precio_venta_aplicado.errors }}</label>

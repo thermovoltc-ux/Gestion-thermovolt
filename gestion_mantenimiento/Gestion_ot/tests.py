@@ -8,7 +8,8 @@ import os
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from django.db import IntegrityError
+from django.db import IntegrityError, connection
+from django.db.models import QuerySet
 from django.core import mail
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -22,6 +23,7 @@ from django.utils import timezone
 from dateutil.relativedelta import relativedelta
 
 from gestion_mantenimiento.almacen.models import (
+    Bodega,
     CategoriaProducto,
     MovimientoInventario,
     Producto,
@@ -2874,7 +2876,7 @@ class RentabilidadAdminTests(TestCase):
             costo_base=Decimal('50.00'),
             precio_venta_sugerido=Decimal('100.00'),
         )
-        MaterialOT.objects.create(
+        self.material_ot = MaterialOT.objects.create(
             orden_trabajo=self.ot,
             material=self.material,
             cantidad=Decimal('2.00'),
@@ -2886,6 +2888,41 @@ class RentabilidadAdminTests(TestCase):
             tipo_pago='por_dia',
             valor_dia=Decimal('700.00'),
         )
+
+    def _crear_material_ot_con_stock(self, bodega_origen=None):
+        bodega_stock = bodega_origen or Bodega.obtener_principal()
+        categoria = CategoriaProducto.objects.create(
+            nombre=f'Repuestos devolución OT {self.ot.pk}',
+        )
+        producto = Producto.objects.create(
+            nombre='Producto de material OT',
+            categoria=categoria,
+            unidad_medida='Unidad',
+            material_asociado=self.material,
+        )
+        MovimientoInventario.objects.create(
+            producto=producto,
+            bodega=bodega_stock,
+            tipo=MovimientoInventario.ENTRADA,
+            cantidad=Decimal('10.000'),
+            costo_unitario=self.material_ot.costo_real,
+            usuario=self.admin,
+        )
+        MovimientoInventario.objects.create(
+            producto=producto,
+            bodega=bodega_stock,
+            tipo=MovimientoInventario.SALIDA,
+            origen_operacion=MovimientoInventario.CONSUMO_OT,
+            cantidad=self.material_ot.cantidad,
+            costo_unitario=self.material_ot.costo_real,
+            usuario=self.admin,
+            orden_trabajo=self.ot,
+            documento_referencia=f'OT-{self.ot.pk}',
+        )
+        self.material_ot.producto_almacen = producto
+        self.material_ot.bodega_origen = bodega_origen
+        self.material_ot.save(update_fields=['producto_almacen', 'bodega_origen'])
+        return producto, bodega_stock
 
     def test_supervisor_can_access_and_sees_rentabilidad_link(self):
         self.client.force_login(self.admin)
@@ -4008,6 +4045,305 @@ class RentabilidadAdminTests(TestCase):
             reverse('gestionar_ot_admin', args=[self.ot.pk]),
         )
         self.assertFalse(MaterialOT.objects.filter(pk=material_ot.pk).exists())
+
+    def test_admin_deletes_material_without_inventory_without_deleting_drive_file(self):
+        self.client.force_login(self.admin)
+        MaterialOT.objects.filter(pk=self.material_ot.pk).update(
+            foto_factura='drive/private-file-id/file.pdf',
+        )
+
+        with patch.object(GoogleDriveMediaStorage, 'delete') as storage_delete:
+            response = self.client.post(
+                reverse(
+                    'eliminar_material_ot_admin',
+                    args=[self.ot.pk, self.material_ot.pk],
+                ),
+            )
+
+        self.assertRedirects(
+            response,
+            reverse('gestionar_ot_admin', args=[self.ot.pk]),
+        )
+        self.assertFalse(MaterialOT.objects.filter(pk=self.material_ot.pk).exists())
+        self.assertFalse(MovimientoInventario.objects.filter(orden_trabajo=self.ot).exists())
+        storage_delete.assert_not_called()
+
+    def test_admin_deletes_legacy_inventory_material_into_primary_bodega(self):
+        self.client.force_login(self.admin)
+        producto, bodega_principal = self._crear_material_ot_con_stock()
+        self.assertIsNone(self.material_ot.bodega_origen_id)
+        self.assertEqual(
+            producto.stock_en_bodega(bodega_principal),
+            Decimal('8.000'),
+        )
+
+        response = self.client.post(
+            reverse(
+                'eliminar_material_ot_admin',
+                args=[self.ot.pk, self.material_ot.pk],
+            ),
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('gestionar_ot_admin', args=[self.ot.pk]),
+        )
+        self.assertFalse(MaterialOT.objects.filter(pk=self.material_ot.pk).exists())
+        self.assertEqual(
+            producto.stock_en_bodega(bodega_principal),
+            Decimal('10.000'),
+        )
+        reintegro = MovimientoInventario.objects.get(
+            orden_trabajo=self.ot,
+            origen_operacion=MovimientoInventario.REINTEGRO_OT,
+        )
+        self.assertEqual(reintegro.bodega, bodega_principal)
+        self.assertEqual(reintegro.cantidad, Decimal('2.00'))
+
+    def test_admin_deletes_inventory_material_into_its_origin_bodega(self):
+        self.client.force_login(self.admin)
+        bodega_origen = Bodega.objects.create(
+            nombre='Bodega satélite de prueba',
+            tipo=Bodega.SATELITE,
+        )
+        producto, _ = self._crear_material_ot_con_stock(bodega_origen)
+        self.assertEqual(self.material_ot.bodega_origen_id, bodega_origen.pk)
+
+        response = self.client.post(
+            reverse(
+                'eliminar_material_ot_admin',
+                args=[self.ot.pk, self.material_ot.pk],
+            ),
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('gestionar_ot_admin', args=[self.ot.pk]),
+        )
+        self.assertFalse(MaterialOT.objects.filter(pk=self.material_ot.pk).exists())
+        self.assertEqual(producto.stock_en_bodega(bodega_origen), Decimal('10.000'))
+        reintegro = MovimientoInventario.objects.get(
+            orden_trabajo=self.ot,
+            origen_operacion=MovimientoInventario.REINTEGRO_OT,
+        )
+        self.assertEqual(reintegro.bodega, bodega_origen)
+
+    def test_admin_delete_integrity_error_rolls_back_and_redirects_with_error(self):
+        self.client.force_login(self.admin)
+        self._crear_material_ot_con_stock()
+
+        with patch.object(
+            MovimientoInventario.objects,
+            'create',
+            side_effect=IntegrityError('conflicto de prueba'),
+        ):
+            response = self.client.post(
+                reverse(
+                    'eliminar_material_ot_admin',
+                    args=[self.ot.pk, self.material_ot.pk],
+                ),
+            )
+
+        self.assertRedirects(
+            response,
+            reverse('gestionar_ot_admin', args=[self.ot.pk]),
+        )
+        self.assertTrue(MaterialOT.objects.filter(pk=self.material_ot.pk).exists())
+        self.assertEqual(
+            MovimientoInventario.objects.filter(orden_trabajo=self.ot).count(),
+            1,
+        )
+        self.assertFalse(
+            MovimientoInventario.objects.filter(
+                orden_trabajo=self.ot,
+                origen_operacion=MovimientoInventario.REINTEGRO_OT,
+            ).exists(),
+        )
+
+    def test_admin_updates_material_without_inventory_without_kardex_movement(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse(
+                'actualizar_material_ot_admin',
+                args=[self.ot.pk, self.material_ot.pk],
+            ),
+            {
+                'cantidad': '3.00',
+                'costo_real': '55.00',
+                'precio_venta_aplicado': '110.00',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('gestionar_ot_admin', args=[self.ot.pk]),
+        )
+        self.material_ot.refresh_from_db()
+        self.assertEqual(self.material_ot.cantidad, Decimal('3.00'))
+        self.assertIsNone(self.material_ot.producto_almacen_id)
+        self.assertIsNone(self.material_ot.bodega_origen_id)
+        self.assertFalse(MovimientoInventario.objects.filter(orden_trabajo=self.ot).exists())
+
+    def test_admin_updates_legacy_inventory_material_using_primary_bodega(self):
+        self.client.force_login(self.admin)
+        producto, bodega_principal = self._crear_material_ot_con_stock()
+
+        response = self.client.post(
+            reverse(
+                'actualizar_material_ot_admin',
+                args=[self.ot.pk, self.material_ot.pk],
+            ),
+            {
+                'cantidad': '1.00',
+                'costo_real': '50.00',
+                'precio_venta_aplicado': '100.00',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('gestionar_ot_admin', args=[self.ot.pk]),
+        )
+        self.material_ot.refresh_from_db()
+        self.assertEqual(self.material_ot.bodega_origen_id, bodega_principal.pk)
+        self.assertEqual(producto.stock_en_bodega(bodega_principal), Decimal('9.000'))
+        reintegro = MovimientoInventario.objects.get(
+            orden_trabajo=self.ot,
+            origen_operacion=MovimientoInventario.REINTEGRO_OT,
+        )
+        self.assertEqual(reintegro.cantidad, Decimal('1.00'))
+        self.assertEqual(reintegro.bodega, bodega_principal)
+
+    def test_admin_updates_inventory_material_at_its_origin_bodega(self):
+        self.client.force_login(self.admin)
+        bodega_origen = Bodega.objects.create(
+            nombre='Bodega satélite para ajuste',
+            tipo=Bodega.SATELITE,
+        )
+        producto, _ = self._crear_material_ot_con_stock(bodega_origen)
+
+        response = self.client.post(
+            reverse(
+                'actualizar_material_ot_admin',
+                args=[self.ot.pk, self.material_ot.pk],
+            ),
+            {
+                'cantidad': '1.00',
+                'costo_real': '50.00',
+                'precio_venta_aplicado': '100.00',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('gestionar_ot_admin', args=[self.ot.pk]),
+        )
+        self.material_ot.refresh_from_db()
+        self.assertEqual(self.material_ot.bodega_origen_id, bodega_origen.pk)
+        self.assertEqual(producto.stock_en_bodega(bodega_origen), Decimal('9.000'))
+        reintegro = MovimientoInventario.objects.get(
+            orden_trabajo=self.ot,
+            origen_operacion=MovimientoInventario.REINTEGRO_OT,
+        )
+        self.assertEqual(reintegro.cantidad, Decimal('1.00'))
+        self.assertEqual(reintegro.bodega, bodega_origen)
+
+    def test_admin_material_views_run_row_locks_inside_atomic_blocks(self):
+        self.client.force_login(self.admin)
+        self._crear_material_ot_con_stock()
+        atomic_depth_before = len(connection.atomic_blocks)
+        lock_states = []
+        original_select_for_update = QuerySet.select_for_update
+
+        def record_lock_state(queryset, *args, **kwargs):
+            lock_states.append((
+                connection.in_atomic_block,
+                len(connection.atomic_blocks),
+                kwargs.get('of'),
+            ))
+            return original_select_for_update(queryset, *args, **kwargs)
+
+        with patch.object(
+            QuerySet,
+            'select_for_update',
+            new=record_lock_state,
+        ):
+            update_response = self.client.post(
+                reverse(
+                    'actualizar_material_ot_admin',
+                    args=[self.ot.pk, self.material_ot.pk],
+                ),
+                {
+                    'cantidad': '1.00',
+                    'costo_real': '50.00',
+                    'precio_venta_aplicado': '100.00',
+                },
+            )
+            delete_response = self.client.post(
+                reverse(
+                    'eliminar_material_ot_admin',
+                    args=[self.ot.pk, self.material_ot.pk],
+                ),
+            )
+
+        self.assertEqual(update_response.status_code, 302)
+        self.assertEqual(delete_response.status_code, 302)
+        self.assertGreaterEqual(len(lock_states), 4)
+        self.assertTrue(all(is_atomic for is_atomic, _, _ in lock_states))
+        self.assertTrue(
+            all(
+                depth > atomic_depth_before
+                for _, depth, _ in lock_states
+            ),
+        )
+        self.assertIn(('self',), [lock_scope for _, _, lock_scope in lock_states])
+
+    def test_admin_material_forms_are_not_nested_and_target_their_routes(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('gestionar_ot_admin', args=[self.ot.pk]))
+        self.assertEqual(response.status_code, 200)
+
+        class FormStructureParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.depth = 0
+                self.nested = False
+                self.actions = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag.lower() != 'form':
+                    return
+                self.nested = self.nested or self.depth > 0
+                self.depth += 1
+                action = dict(attrs).get('action')
+                if action:
+                    self.actions.append(action)
+
+            def handle_endtag(self, tag):
+                if tag.lower() == 'form':
+                    self.depth = max(0, self.depth - 1)
+
+        parser = FormStructureParser()
+        parser.feed(response.content.decode())
+        self.assertFalse(parser.nested)
+        self.assertIn(
+            reverse(
+                'actualizar_material_ot_admin',
+                args=[self.ot.pk, self.material_ot.pk],
+            ),
+            parser.actions,
+        )
+        self.assertIn(
+            reverse(
+                'eliminar_material_ot_admin',
+                args=[self.ot.pk, self.material_ot.pk],
+            ),
+            parser.actions,
+        )
+        self.assertContains(response, '.admin-ot-material-code')
+        self.assertContains(response, 'white-space: nowrap')
+        self.assertContains(response, 'grid-template-columns: minmax(0,1fr)')
 
     def test_technician_closure_form_does_not_expose_manual_labor_price(self):
         from gestion_mantenimiento.Gestion_ot.forms import CierreOtForm

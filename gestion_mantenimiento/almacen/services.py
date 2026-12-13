@@ -90,7 +90,7 @@ def _bodega_bloqueada(bodega):
 @transaction.atomic
 def sincronizar_material_desde_producto(producto, actualizar_precios=False):
     producto_id = getattr(producto, 'pk', producto)
-    producto = Producto.objects.select_for_update().select_related(
+    producto = Producto.objects.select_for_update(of=('self',)).select_related(
         'material_asociado',
     ).get(pk=producto_id)
     if producto.tipo_producto != Producto.REPUESTO:
