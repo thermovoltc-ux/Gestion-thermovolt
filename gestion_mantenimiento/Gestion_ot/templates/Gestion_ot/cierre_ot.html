@@ -108,7 +108,7 @@
                         <div class="tv-table-scroll materiales-ot-table-wrapper">
                             <table class="materiales-ot-table tv-mobile-cards" id="tabla-materiales">
                                 <thead>
-                                    <tr data-material-ot-id="{{ mat_ot.pk }}">
+                                    <tr>
                                         <th scope="col">Material</th>
                                         <th scope="col">Cantidad</th>
                                         <th scope="col">Costo unitario real</th>
@@ -118,7 +118,7 @@
                                 </thead>
                                 <tbody id="lista-materiales">
                                     {% for mat_ot in ot.materiales.all %}
-                                    <tr>
+                                    <tr data-material-ot-id="{{ mat_ot.pk }}">
                                         <td data-label="Material">{{ mat_ot.nombre_historico }}</td>
                                         <td data-label="Cantidad">{{ mat_ot.cantidad|intcomma }}</td>
                                         <td data-label="Costo unitario real">$ {{ mat_ot.costo_real|intcomma }}</td>
@@ -274,7 +274,7 @@
 <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
 {% block extra_js %}
 <script src="{% static 'js/cierre_ot.js' %}"></script>
-<script src="{% static 'js/materiales_ot.js' %}?v=20261212-r4"></script>
+<script src="{% static 'js/materiales_ot.js' %}?v=20261212-r5"></script>
 {% endblock %}
 
 {% endblock %}

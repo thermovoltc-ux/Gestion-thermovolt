@@ -2458,6 +2458,28 @@ class MaterialOTAjaxTests(TestCase):
         self.assertContains(response, 'id="input-costo-real" class="form-control" min="0" step="0.01">')
         self.assertNotContains(response, 'nuevo-codigo')
 
+    def test_closure_material_rows_have_ids_inside_materials_body(self):
+        material_ot = MaterialOT.objects.create(
+            orden_trabajo=self.ot,
+            material=self.material,
+            cantidad=Decimal('1.00'),
+            costo_real=Decimal('10.00'),
+            precio_venta_aplicado=Decimal('14.29'),
+        )
+
+        response = self.client.get(reverse('cierre_ot', args=[self.ot.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        rendered = response.content.decode()
+        tbody = rendered.split('<tbody id="lista-materiales">', 1)[1].split(
+            '</tbody>',
+            1,
+        )[0]
+        thead = rendered.split('<thead>', 1)[1].split('</thead>', 1)[0]
+        row_marker = f'<tr data-material-ot-id="{material_ot.pk}">'
+        self.assertIn(row_marker, tbody)
+        self.assertNotIn(f'data-material-ot-id="{material_ot.pk}"', thead)
+
     def test_ot_list_shows_quick_material_button_only_for_assigned_in_process_orders(self):
         self.ot.estado = self.estado_en_proceso
         self.ot.save(update_fields=['estado'])

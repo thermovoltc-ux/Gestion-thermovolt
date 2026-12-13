@@ -344,7 +344,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 credentials: 'same-origin',
             });
             const material = await readResponse(response);
-            appendMaterialRow(material);
+            const existingRow = tableBody
+                && tableBody.querySelector(`[data-material-ot-id="${material.id}"]`);
+            if (!material.duplicate || !existingRow) {
+                appendMaterialRow(material);
+            }
             if (!material.duplicate && activeTrigger && activeTrigger.dataset.materialCount !== undefined) {
                 const count = Number(activeTrigger.dataset.materialCount) + 1;
                 activeTrigger.dataset.materialCount = String(count);
