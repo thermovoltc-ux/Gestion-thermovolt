@@ -17,12 +17,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const stockByProductAndWarehouse = stockDataElement
         ? JSON.parse(stockDataElement.textContent)
         : {};
-    const catalogPanel = addModal.querySelector('[data-materials-panel="catalog"]');
-    const purchaseForm = addModal.querySelector('[data-quick-purchase-form]');
-    const purchaseError = purchaseForm
-        ? purchaseForm.querySelector('[data-purchase-error]')
-        : null;
-    const modeButtons = Array.from(addModal.querySelectorAll('[data-materials-mode]'));
     const quantityInput = document.getElementById('input-cantidad');
     const photoInput = document.getElementById('input-foto-factura');
     const observationInput = document.getElementById('input-observaciones-material');
@@ -30,7 +24,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const addButton = document.getElementById('btn-guardar-material');
     let activeTrigger = null;
     let requestInProgress = false;
-    let purchaseRequestInProgress = false;
     const numberFormat = new Intl.NumberFormat('es-CO', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
@@ -55,16 +48,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function hideModal(modal) {
         modal.hidden = true;
-    }
-
-    function setMaterialsMode(mode) {
-        catalogPanel.hidden = mode !== 'catalog';
-        purchaseForm.hidden = mode !== 'purchase';
-        modeButtons.forEach(function (button) {
-            const active = button.dataset.materialsMode === mode;
-            button.classList.toggle('is-active', active);
-            button.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
     }
 
     function updateAvailableStock() {
@@ -182,16 +165,9 @@ document.addEventListener('DOMContentLoaded', function () {
             || (pageContainer && pageContainer.dataset.materialAddUrl);
         const createEndpoint = trigger.dataset.materialCreateUrl
             || (pageContainer && pageContainer.dataset.materialCreateUrl);
-        const purchaseEndpoint = trigger.dataset.materialPurchaseUrl
-            || (pageContainer && pageContainer.dataset.materialPurchaseUrl);
         addModal.dataset.materialAddUrl = endpoint || '';
         addModal.dataset.materialCreateUrl = createEndpoint || '';
-        purchaseForm.action = purchaseEndpoint
-            || purchaseForm.getAttribute('action')
-            || '#';
         addError.textContent = '';
-        if (purchaseError) purchaseError.textContent = '';
-        setMaterialsMode('catalog');
         updateAvailableStock();
         showModal(addModal);
         searchInput.focus();
@@ -207,67 +183,6 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('btn-cancelar-material').addEventListener('click', function () {
         hideModal(addModal);
     });
-    modeButtons.forEach(function (button) {
-        button.addEventListener('click', function () {
-            setMaterialsMode(button.dataset.materialsMode);
-        });
-    });
-    addModal.querySelector('[data-cancel-material-purchase]')
-        .addEventListener('click', function () {
-            hideModal(addModal);
-        });
-
-    purchaseForm.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        if (purchaseRequestInProgress) return;
-
-        if (purchaseError) purchaseError.textContent = '';
-        const submitButton = purchaseForm.querySelector('[type="submit"]');
-        if (submitButton) submitButton.disabled = true;
-        purchaseRequestInProgress = true;
-
-        try {
-            const response = await fetch(purchaseForm.action, {
-                method: 'POST',
-                headers: {
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'Accept': 'application/json',
-                },
-                body: new FormData(purchaseForm),
-                credentials: 'same-origin',
-            });
-            let material;
-            try {
-                material = await response.json();
-            } catch {
-                throw { error: 'El servidor no devolvió una respuesta JSON válida.' };
-            }
-            if (!response.ok || !material.ok) {
-                throw material;
-            }
-
-            appendMaterialRow(material);
-            if (activeTrigger && activeTrigger.dataset.materialCount !== undefined) {
-                const count = Number(activeTrigger.dataset.materialCount) + 1;
-                activeTrigger.dataset.materialCount = String(count);
-                activeTrigger.textContent = `➕ Materiales (${count})`;
-            }
-            purchaseForm.reset();
-            const productInput = purchaseForm.querySelector('[name="producto"]');
-            if (productInput) {
-                productInput.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            hideModal(addModal);
-        } catch (error) {
-            if (purchaseError) {
-                displayErrors(purchaseError, error);
-            }
-        } finally {
-            purchaseRequestInProgress = false;
-            if (submitButton) submitButton.disabled = false;
-        }
-    });
-
     function findMaterialOption(name) {
         const normalizedName = normalizeSearchText(name.trim());
         return catalogOptions.find(function (option) {

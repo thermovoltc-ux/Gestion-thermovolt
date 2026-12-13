@@ -28,11 +28,6 @@
     display: none !important;
 }
 
-[data-materials-panel][hidden],
-.materiales-ot-purchase-form[hidden] {
-    display: none !important;
-}
-
 .materiales-ot-modal {
     position: fixed;
     inset: 0;
@@ -146,50 +141,6 @@
     display: none;
 }
 
-.materiales-ot-mode-switch {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 1rem;
-}
-
-.materiales-ot-mode-switch button {
-    min-height: 42px;
-    flex: 1;
-    padding: 0.55rem 0.7rem;
-    border: 1px solid #cbd5e1;
-    border-radius: 0.5rem;
-    background: #f8fafc;
-    color: #334155;
-    font: inherit;
-    font-weight: 650;
-    cursor: pointer;
-}
-
-.materiales-ot-mode-switch button.is-active {
-    border-color: #2563eb;
-    background: #eff6ff;
-    color: #1d4ed8;
-}
-
-.materiales-ot-purchase-note {
-    margin: 0 0 1rem;
-    color: #475569;
-    overflow-wrap: anywhere;
-}
-
-#modal-agregar-material .materiales-ot-purchase-form:not([hidden]) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.85rem;
-    width: 100%;
-    max-width: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    box-shadow: none;
-    background: transparent;
-}
-
 @media (max-width: 600px) {
     .materiales-ot-table {
         min-width: 34rem;
@@ -203,7 +154,4 @@
         width: 100%;
     }
 
-    .materiales-ot-mode-switch {
-        flex-direction: column;
-    }
 }

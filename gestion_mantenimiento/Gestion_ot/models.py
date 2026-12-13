@@ -412,31 +412,34 @@ class Material(models.Model):
             iniciales = ''.join(palabra[0] for palabra in palabras_utiles[:2])
         elif palabras_utiles:
             iniciales = palabras_utiles[0][:3]
-        elif palabras:
-            iniciales = palabras[0][:3]
         else:
             iniciales = 'GEN'
 
         base = f'{prefijo}{iniciales}'
         codigos_existentes = type(self).objects.filter(
             categoria=self.categoria,
-            codigo__startswith=prefijo,
         ).values_list('codigo', flat=True)
-        consecutivo_maximo = 0
+        validos = []
         for codigo_existente in codigos_existentes:
-            coincidencia = re.fullmatch(r'[A-Z]{2,4}(\d{1,4})', codigo_existente)
+            coincidencia = re.fullmatch(r'[A-Z]{2,4}(\d{3})', codigo_existente)
             if coincidencia:
-                consecutivo_maximo = max(
-                    consecutivo_maximo,
-                    int(coincidencia.group(1)),
-                )
+                validos.append(int(coincidencia.group(1)))
 
-        consecutivo = consecutivo_maximo + 1
-        while consecutivo <= 9999:
+        consecutivo = max(
+            (numero for numero in validos if 200 <= numero <= 999),
+            default=199,
+        ) + 1
+        while consecutivo <= 999:
             codigo = f'{base}{consecutivo:03d}'
             if not type(self).objects.filter(codigo=codigo).exists():
                 return codigo
             consecutivo += 1
+
+        for consecutivo in range(200, 1000):
+            codigo = f'{base}{consecutivo:03d}'
+            if not type(self).objects.filter(codigo=codigo).exists():
+                return codigo
+
         raise ValueError('Se alcanzó el máximo de consecutivos disponibles para materiales.')
 
     def save(self, *args, **kwargs):

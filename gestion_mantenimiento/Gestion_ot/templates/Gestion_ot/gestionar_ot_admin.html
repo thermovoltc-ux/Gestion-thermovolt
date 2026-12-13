@@ -46,7 +46,6 @@
     .admin-ot-message.error { background: #fef2f2; color: #b91c1c; }
     .admin-ot-live { color: #047857; font-weight: 700; }
     .admin-ot-stock { display: block; min-height: 1.25rem; margin-top: 5px; color: #475569; font-size: .88rem; overflow-wrap: anywhere; }
-    .admin-ot-quick-purchase { margin-top: 14px; }
     @media (max-width: 900px) { .admin-ot-meta { grid-template-columns: repeat(3,minmax(0,1fr)); } }
     @media (max-width: 768px) {
         .admin-ot-table.tv-mobile-cards { min-width: 0; }
@@ -196,48 +195,6 @@
             <button type="submit" class="admin-ot-btn">➕ Agregar material (Admin)</button>
         </form>
         {{ stock_productos_por_bodega|json_script:"stock-productos-por-bodega" }}
-        <form method="post" action="{% url 'compra_rapida_campo_ot' ot.pk %}" enctype="multipart/form-data" class="admin-ot-add-material admin-ot-quick-purchase" data-quick-purchase-form>
-            {% csrf_token %}
-            <h3 style="grid-column:1/-1;margin:0;">Compra rápida en campo (Ferretería)</h3>
-            <div>
-                {{ compra_rapida_form.producto.label_tag }}
-                {{ compra_rapida_form.producto }}
-            </div>
-            <div>
-                {{ compra_rapida_form.nombre_producto.label_tag }}
-                {{ compra_rapida_form.nombre_producto }}
-                <small>Completa solo si el repuesto aún no existe en el catálogo.</small>
-            </div>
-            <div>
-                {{ compra_rapida_form.cantidad.label_tag }}
-                {{ compra_rapida_form.cantidad }}
-            </div>
-            <div>
-                {{ compra_rapida_form.costo_unitario.label_tag }}
-                {{ compra_rapida_form.costo_unitario }}
-            </div>
-            <div>
-                {{ compra_rapida_form.proveedor.label_tag }}
-                {{ compra_rapida_form.proveedor }}
-            </div>
-            <div>
-                {{ compra_rapida_form.numero_factura.label_tag }}
-                {{ compra_rapida_form.numero_factura }}
-            </div>
-            <div>
-                {{ compra_rapida_form.archivo_soporte.label_tag }}
-                {{ compra_rapida_form.archivo_soporte }}
-            </div>
-            <div>
-                {{ compra_rapida_form.observaciones.label_tag }}
-                {{ compra_rapida_form.observaciones }}
-            </div>
-            <div class="admin-ot-margin-option">
-                {{ compra_rapida_form.aplicar_margen }}
-                {{ compra_rapida_form.aplicar_margen.label_tag }}
-            </div>
-            <button type="submit" class="admin-ot-btn">Registrar compra y consumo</button>
-        </form>
     </section>
 
     <section class="admin-ot-card admin-ot-billing">
@@ -316,7 +273,6 @@
 </main>
 
 <script src="{% static 'js/materiales_almacen.js' %}?v=20261212-r3" defer></script>
-<script src="{% static 'js/compra_rapida_campo_ot.js' %}?v=20261212-r3" defer></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const root = document.querySelector('[data-ot-admin]');

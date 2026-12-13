@@ -6,7 +6,7 @@
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'dist/cierre_ot.bundle.css' %}">
-<link rel="stylesheet" href="{% static 'css/materiales_ot.css' %}?v=20261212-r3">
+<link rel="stylesheet" href="{% static 'css/materiales_ot.css' %}?v=20261212-r4">
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/cierre_ot.css' %}">
 {% endblock %}
@@ -14,8 +14,7 @@
      data-ot-id="{{ ot.id }}"
      data-user-id="{{ request.user.pk }}"
      data-material-create-url="{% url 'crear_material_ajax' ot.id %}"
-     data-material-add-url="{% url 'agregar_material_ot' ot.id %}"
-     data-material-purchase-url="{% url 'compra_rapida_campo_ot' ot.id %}">
+     data-material-add-url="{% url 'agregar_material_ot' ot.id %}">
     <h1 style="display: flex; align-items: center; gap: 12px;">
         Cierre de OT - {{ ot.solicitud.consecutivo }}
         <button type="button" class="btn-accion btn-info" id="infoOtBtn" title="Ver información de la OT" style="margin-left: 8px; border: none; background: none; cursor: pointer; padding: 0;">
@@ -275,8 +274,7 @@
 <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
 {% block extra_js %}
 <script src="{% static 'js/cierre_ot.js' %}"></script>
-<script src="{% static 'js/materiales_ot.js' %}?v=20261212-r3"></script>
-<script src="{% static 'js/compra_rapida_campo_ot.js' %}?v=20261212-r3" defer></script>
+<script src="{% static 'js/materiales_ot.js' %}?v=20261212-r4"></script>
 {% endblock %}
 
 {% endblock %}
