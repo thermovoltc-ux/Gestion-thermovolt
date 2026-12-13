@@ -179,7 +179,7 @@ class PlanMantenimientoForm(forms.ModelForm):
             }),
             'descripcion': forms.Textarea(attrs={
                 'class': 'form-control',
-                'rows': 3,
+                'rows': 2,
                 'placeholder': 'Describe el propósito y detalles del plan'
             }),
             'cantidad': forms.NumberInput(attrs={

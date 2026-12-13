@@ -26,17 +26,31 @@
     .admin-ot-material-form { width: 100%; min-width: 0; }
     .admin-ot-material-fields { display: grid; grid-template-columns: repeat(3,minmax(110px,1fr)); gap: 8px; width: 100%; min-width: 0; }
     .admin-ot-material-fields label { min-width: 0; }
-    .admin-ot-add-material { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 12px; align-items: end; margin-top: 18px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
+    .admin-ot-add-material { display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); gap: 14px 16px; align-items: start; margin-top: 18px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
+    .admin-ot-col-3 { grid-column: span 3; min-width: 0; }
+    .admin-ot-col-4 { grid-column: span 4; min-width: 0; }
+    .admin-ot-col-6 { grid-column: span 6; min-width: 0; }
+    .admin-ot-col-12 { grid-column: 1 / -1; min-width: 0; }
+    .admin-ot-form-heading { grid-column: 1 / -1; }
+    .admin-ot-form-heading h3 { margin: 0; color: #0f172a; }
+    .admin-ot-form-heading p { margin: 4px 0 0; color: #64748b; font-size: .9rem; }
     .admin-ot-add-material label { display: block; font-weight: 600; }
     .admin-ot-add-material input, .admin-ot-add-material select, .admin-ot-add-material textarea { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 9px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .admin-ot-add-material input[type="file"] { padding: 7px 9px; background: #fff; font-size: .85rem; }
+    .admin-ot-add-material textarea { min-height: 42px; resize: vertical; }
     .admin-ot-add-material .admin-ot-margin-option { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
     .admin-ot-add-material .admin-ot-margin-option input[type="checkbox"] { width: auto; margin: 0; }
     .admin-ot-add-material .admin-ot-margin-option label { margin: 0; }
     .admin-ot-add-material .field-errors { color: #b91c1c; }
-    .admin-ot-material-preview { display: grid; gap: 3px; margin-top: 8px; color: #475569; font-size: .88rem; }
-    .admin-ot-material-preview strong { color: #0f172a; }
+    .admin-ot-inventory-panel { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; padding: 14px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; }
+    .admin-ot-inventory-panel > div { min-width: 0; }
+    .admin-ot-inventory-heading { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
+    .admin-ot-material-preview { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; color: #1e3a8a; font-size: .88rem; }
+    .admin-ot-material-preview-pill { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 9px 13px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1e3a8a; }
+    .admin-ot-material-preview-pill strong { white-space: nowrap; }
+    .admin-ot-material-footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
     .admin-ot-add-material input[readonly] { background: #e2e8f0; color: #334155; }
-    .admin-service-form { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 12px; align-items: end; padding: 16px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
+    .admin-service-form { display: grid; grid-template-columns: minmax(240px,2.2fr) minmax(110px,.8fr) minmax(150px,1fr) auto; gap: 12px; align-items: end; padding: 16px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
     .admin-service-form label { display: block; font-weight: 600; }
     .admin-service-form input { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 9px; border: 1px solid #cbd5e1; border-radius: 6px; }
     .admin-service-form > button { width: auto; padding: 8px 20px; justify-self: start; }
@@ -70,6 +84,17 @@
     .admin-ot-live { color: #047857; font-weight: 700; }
     .admin-ot-live.error { color: #b91c1c; }
     .admin-ot-stock { display: block; min-height: 1.25rem; margin-top: 5px; color: #475569; font-size: .88rem; overflow-wrap: anywhere; }
+    @media (max-width: 960px) {
+        .admin-ot-add-material { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        .admin-ot-add-material > .admin-ot-col-3,
+        .admin-ot-add-material > .admin-ot-col-4,
+        .admin-ot-add-material > .admin-ot-col-6 { grid-column: span 1; }
+        .admin-ot-add-material > .admin-ot-col-12,
+        .admin-ot-add-material > .admin-ot-form-heading,
+        .admin-ot-add-material > .admin-ot-inventory-panel,
+        .admin-ot-add-material > .admin-ot-material-footer { grid-column: 1 / -1; }
+        .admin-service-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
     @media (max-width: 900px) { .admin-ot-meta { grid-template-columns: repeat(3,minmax(0,1fr)); } }
     @media (max-width: 768px) {
         .admin-ot-table.tv-mobile-cards { min-width: 0; }
@@ -79,12 +104,25 @@
         .admin-ot-material-fields label, .admin-ot-material-fields input { min-width: 0; }
         .admin-ot-material-info { flex: 1 1 0; overflow-wrap: anywhere; }
         .admin-ot-material-code { white-space: nowrap; }
-        .admin-ot-add-material, .admin-service-form { grid-template-columns: minmax(0,1fr); }
         .admin-ot-actions { flex-wrap: wrap; }
         .admin-ot-prefactura-bar { align-items: stretch; }
         .admin-ot-prefactura-bar form, .admin-ot-prefactura-bar button { width: 100%; }
     }
-    @media (max-width: 640px) { .admin-ot-page { padding: 14px; } .admin-ot-meta { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+    @media (max-width: 640px) {
+        .admin-ot-page { padding: 14px; }
+        .admin-ot-meta { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        .admin-ot-add-material, .admin-service-form { grid-template-columns: minmax(0,1fr); }
+        .admin-ot-add-material > .admin-ot-col-3,
+        .admin-ot-add-material > .admin-ot-col-4,
+        .admin-ot-add-material > .admin-ot-col-6,
+        .admin-ot-add-material > .admin-ot-col-12,
+        .admin-ot-add-material > .admin-ot-form-heading,
+        .admin-ot-add-material > .admin-ot-inventory-panel,
+        .admin-ot-add-material > .admin-ot-material-footer { grid-column: 1 / -1; }
+        .admin-ot-inventory-panel { grid-template-columns: minmax(0,1fr); }
+        .admin-ot-material-footer .admin-ot-material-submit { width: 100%; }
+        .admin-ot-material-preview-pill { border-radius: 10px; }
+    }
     @media (max-width: 380px) { .admin-ot-meta { grid-template-columns: 1fr; } }
 </style>
 
@@ -208,8 +246,11 @@
               data-stock-picker
               data-admin-material-form>
             {% csrf_token %}
-            <h3 style="grid-column:1/-1;margin:0;">Agregar material (Admin)</h3>
-            <div>
+            <div class="admin-ot-form-heading admin-ot-col-12">
+                <h3>Agregar material (Admin)</h3>
+                <p>Completa los datos básicos y, solo si sale de bodega, selecciona el producto de almacén.</p>
+            </div>
+            <div class="admin-ot-col-3">
                 <label for="filtro-categoria-material">Categoría</label>
                 <select id="filtro-categoria-material" name="categoria">
                     <option value="R">Repuestos</option>
@@ -218,7 +259,7 @@
                     <option value="L">Locativos</option>
                 </select>
             </div>
-            <div>
+            <div class="admin-ot-col-6">
                 <label for="admin-material-search">Material</label>
                 <input type="hidden" name="material" id="admin-material-id">
                 <input type="search" name="material_name" id="admin-material-search" list="admin-materials-datalist" autocomplete="off" required>
@@ -229,47 +270,55 @@
                 </datalist>
                 {% if material_admin_form.material.errors %}<div class="field-errors">{{ material_admin_form.material.errors }}</div>{% endif %}
             </div>
-            <div>
-                <label for="{{ material_admin_form.producto_almacen.id_for_label }}">Producto de almacén (opcional)</label>
-                {{ material_admin_form.producto_almacen }}
-                {% if material_admin_form.producto_almacen.errors %}<div class="field-errors">{{ material_admin_form.producto_almacen.errors }}</div>{% endif %}
-                <small>Al seleccionarlo, el costo real se calcula desde el promedio ponderado del Kardex.</small>
-            </div>
-            <div class="admin-ot-stock-picker" data-stock-picker>
-                <label for="{{ material_admin_form.bodega_origen.id_for_label }}">Bodega de consumo (opcional)</label>
-                {{ material_admin_form.bodega_origen }}
-                <small class="admin-ot-stock" data-stock-output aria-live="polite">Selecciona producto y bodega para consultar existencias.</small>
-            </div>
-            <div>
+            <div class="admin-ot-col-3">
                 <label for="{{ material_admin_form.cantidad.id_for_label }}">Cantidad</label>
                 {{ material_admin_form.cantidad }}
                 {% if material_admin_form.cantidad.errors %}<div class="field-errors">{{ material_admin_form.cantidad.errors }}</div>{% endif %}
             </div>
-            <div>
+            <div class="admin-ot-inventory-panel admin-ot-col-12">
+                    <div class="admin-ot-inventory-heading">
+                        <strong>Descuento de inventario</strong>
+                        <span class="admin-ot-muted">Opcional</span>
+                    </div>
+                    <div class="admin-ot-inventory-field">
+                        <label for="{{ material_admin_form.producto_almacen.id_for_label }}">Producto de almacén (opcional)</label>
+                        {{ material_admin_form.producto_almacen }}
+                        {% if material_admin_form.producto_almacen.errors %}<div class="field-errors">{{ material_admin_form.producto_almacen.errors }}</div>{% endif %}
+                        <small>Al seleccionarlo, el costo real se calcula desde el promedio ponderado del Kardex.</small>
+                    </div>
+                    <div class="admin-ot-stock-picker admin-ot-inventory-field" data-stock-picker>
+                        <label for="{{ material_admin_form.bodega_origen.id_for_label }}">Bodega de consumo (opcional)</label>
+                        {{ material_admin_form.bodega_origen }}
+                        <small class="admin-ot-stock" data-stock-output aria-live="polite">Selecciona producto y bodega para consultar existencias.</small>
+                    </div>
+            </div>
+            <div class="admin-ot-col-4">
                 <label for="{{ material_admin_form.costo_real.id_for_label }}">Costo unitario real</label>
                 {{ material_admin_form.costo_real }}
                 {% if material_admin_form.costo_real.errors %}<div class="field-errors">{{ material_admin_form.costo_real.errors }}</div>{% endif %}
-                <div class="admin-ot-material-preview" aria-live="polite">
-                    <span>Precio venta sugerido: <strong data-draft-sale-price>—</strong></span>
-                    <span>Subtotal estimado: <strong data-draft-material-subtotal>—</strong></span>
-                </div>
                 <div class="admin-ot-margin-option">
                     <input type="hidden" name="aplicar_margen" value="0">
                     <input type="checkbox" class="form-check-input" id="aplicar-margen" name="aplicar_margen" value="1" checked>
                     <label for="aplicar-margen">Aplicar margen (0.7)</label>
                 </div>
             </div>
-            <div>
+            <div class="admin-ot-col-4">
                 <label for="{{ material_admin_form.foto_factura.id_for_label }}">Foto de factura (imagen o PDF, opcional)</label>
                 {{ material_admin_form.foto_factura }}
                 {% if material_admin_form.foto_factura.errors %}<div class="field-errors">{{ material_admin_form.foto_factura.errors }}</div>{% endif %}
             </div>
-            <div style="grid-column:1/-1;">
+            <div class="admin-ot-col-4">
                 <label for="{{ material_admin_form.observaciones.id_for_label }}">Observaciones (opcional)</label>
                 {{ material_admin_form.observaciones }}
                 {% if material_admin_form.observaciones.errors %}<div class="field-errors">{{ material_admin_form.observaciones.errors }}</div>{% endif %}
             </div>
-            <button type="submit" class="admin-ot-btn">➕ Agregar material (Admin)</button>
+            <div class="admin-ot-material-footer admin-ot-col-12">
+                    <div class="admin-ot-material-preview-pill" aria-live="polite">
+                        <span>Precio venta sugerido: <strong data-draft-sale-price>—</strong></span>
+                        <span>Subtotal estimado: <strong data-draft-material-subtotal>—</strong></span>
+                    </div>
+                    <button type="submit" class="admin-ot-btn admin-ot-material-submit">+ Agregar material (Admin)</button>
+            </div>
         </form>
         {{ stock_productos_por_bodega|json_script:"stock-productos-por-bodega" }}
         {{ costos_promedio_productos|json_script:"costos-promedio-productos" }}
