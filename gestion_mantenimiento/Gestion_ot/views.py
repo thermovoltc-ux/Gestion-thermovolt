@@ -90,6 +90,7 @@ from gestion_mantenimiento.almacen.models import (
     Proveedor,
 )
 from gestion_mantenimiento.almacen.services import (
+    asegurar_producto_desde_material,
     registrar_compra_rapida_campo_ot,
     sincronizar_material_desde_producto,
 )
@@ -1848,25 +1849,26 @@ def agregar_material_ot_admin(request, ot_id):
     if not form.is_valid() and not post_data.get('material') and material_name:
         validation_errors = set(form.errors) - {'material'}
         if not validation_errors and len(material_name) <= 150:
-            existing_material = Material.objects.filter(
-                categoria=category,
-                nombre__iexact=material_name,
-            ).order_by('pk').first()
-            if existing_material:
-                post_data['material'] = str(existing_material.pk)
-            else:
-                costo_real = form.cleaned_data.get('costo_real')
-                if costo_real is not None:
-                    material = Material(
-                        categoria=category,
-                        nombre=material_name,
-                        costo_base=costo_real,
-                        precio_venta_sugerido=_precio_venta_desde_costo(
-                            costo_real,
-                            category,
-                        ),
-                    )
-                    material.save()
+            with transaction.atomic():
+                material = Material.objects.select_for_update().filter(
+                    categoria=category,
+                    nombre__iexact=material_name,
+                ).order_by('pk').first()
+                if material is None:
+                    costo_real = form.cleaned_data.get('costo_real')
+                    if costo_real is not None:
+                        material = Material(
+                            categoria=category,
+                            nombre=material_name,
+                            costo_base=costo_real,
+                            precio_venta_sugerido=_precio_venta_desde_costo(
+                                costo_real,
+                                category,
+                            ),
+                        )
+                        material.save()
+                if material:
+                    asegurar_producto_desde_material(material)
                     post_data['material'] = str(material.pk)
             if post_data.get('material'):
                 form = MaterialOTForm(
@@ -2876,16 +2878,25 @@ def _crear_material_catalogo(request):
             status=400,
         )
 
-    material = form.save(commit=False)
-    material.precio_venta_sugerido = _precio_venta_desde_costo(
-        material.costo_base,
-        material.categoria,
-    )
+    nombre = form.cleaned_data['nombre'].strip()
     try:
         with transaction.atomic():
-            material.save()
+            material = Material.objects.select_for_update().filter(
+                categoria=form.cleaned_data['categoria'],
+                nombre__iexact=nombre,
+            ).order_by('pk').first()
+            creado = material is None
+            if creado:
+                material = form.save(commit=False)
+                material.nombre = nombre
+                material.precio_venta_sugerido = _precio_venta_desde_costo(
+                    material.costo_base,
+                    material.categoria,
+                )
+                material.save()
+            producto = asegurar_producto_desde_material(material)
     except IntegrityError:
-        logger.info('Conflicto al crear material con código %s', material.codigo)
+        logger.exception('Conflicto al crear o sincronizar material %s', nombre)
         return JsonResponse(
             {'ok': False, 'error': 'Ya existe un material con ese código.'},
             status=409,
@@ -2897,7 +2908,9 @@ def _crear_material_catalogo(request):
         'codigo': material.codigo,
         'nombre': material.nombre,
         'costo_base': str(material.costo_base),
-    }, status=201)
+        'producto_almacen_id': producto.pk if producto else None,
+        'producto_almacen_codigo': producto.codigo if producto else '',
+    }, status=201 if creado else 200)
 
 
 def _guardar_material_ot_sin_reintento(

@@ -1921,7 +1921,7 @@ class MaterialOTAjaxTests(TestCase):
         url = reverse('agregar_material_ot', args=[self.ot.pk])
         payload = {
             'material': self.material.pk,
-            'cantidad': '2.00',
+            'cantidad': '1.00',
             'costo_real': '10.00',
         }
 
@@ -2186,23 +2186,58 @@ class MaterialOTAjaxTests(TestCase):
             Decimal('14285714285.70'),
         )
 
-    def test_catalog_codes_use_category_name_initials_and_increment(self):
+    def test_catalog_material_creation_syncs_inventory_and_reuses_same_name(self):
         from gestion_mantenimiento.Gestion_ot.forms import MaterialForm
 
-        def crear_material():
+        def crear_material(nombre):
             return self.client.post(
                 reverse('crear_material_ajax', args=[self.ot.pk]),
-                data='{"categoria":"repuestos","nombre":"Pulsador Verde","costo_base":"7.00"}',
+                data=json.dumps({
+                    'categoria': 'repuestos',
+                    'nombre': nombre,
+                    'costo_base': '7.00',
+                }),
                 content_type='application/json',
             )
 
-        primera_respuesta = crear_material()
-        segunda_respuesta = crear_material()
+        primera_respuesta = crear_material('Pulsador Verde')
+        segunda_respuesta = crear_material('  pulsador verde  ')
 
         self.assertEqual(primera_respuesta.status_code, 201)
         self.assertEqual(primera_respuesta.json()['codigo'], 'RPV200')
-        self.assertEqual(segunda_respuesta.status_code, 201)
-        self.assertEqual(segunda_respuesta.json()['codigo'], 'RPV201')
+        self.assertEqual(segunda_respuesta.status_code, 200)
+        self.assertEqual(
+            segunda_respuesta.json()['id'],
+            primera_respuesta.json()['id'],
+        )
+        self.assertEqual(
+            segunda_respuesta.json()['producto_almacen_id'],
+            primera_respuesta.json()['producto_almacen_id'],
+        )
+        self.assertEqual(
+            Material.objects.filter(
+                categoria='repuestos',
+                nombre__iexact='Pulsador Verde',
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            Producto.objects.filter(
+                material_asociado_id=primera_respuesta.json()['id'],
+            ).count(),
+            1,
+        )
+
+        product = Producto.objects.get(
+            pk=primera_respuesta.json()['producto_almacen_id'],
+        )
+        inventory_response = self.client.get(
+            reverse('almacen:lista_productos'),
+            {'q': 'Pulsador Verde'},
+        )
+        self.assertEqual(inventory_response.status_code, 200)
+        self.assertContains(inventory_response, product.codigo)
+        self.assertContains(inventory_response, 'Pulsador Verde')
         self.assertFalse(MaterialForm().fields.get('codigo'))
 
     def test_catalog_code_sequence_increments_globally_across_category_initials(self):
@@ -2417,6 +2452,54 @@ class MaterialOTAjaxTests(TestCase):
         material.refresh_from_db()
         self.assertRegex(material.codigo, r'^RRT\d{3}$')
 
+    def test_migration_syncs_unlinked_materials_to_inventory_idempotently(self):
+        from importlib import import_module
+
+        from django.apps import apps
+        from django.db import connection
+        from types import SimpleNamespace
+
+        material = Material.objects.create(
+            codigo='RMI201',
+            categoria='repuestos',
+            nombre='Material sin producto de almacén',
+            costo_base=Decimal('12.00'),
+            precio_venta_sugerido=Decimal('17.14'),
+        )
+        orphan_category = CategoriaProducto.objects.create(
+            nombre='Categoría de producto existente',
+        )
+        orphan_product = Producto.objects.create(
+            codigo='ORPHAN-MATERIAL',
+            nombre=self.material.nombre,
+            categoria=orphan_category,
+            unidad_medida='Unidad',
+        )
+
+        migration = import_module(
+            'gestion_mantenimiento.Gestion_ot.migrations.'
+            '0032_sincronizar_materiales_en_inventario',
+        )
+        schema_editor = SimpleNamespace(connection=connection)
+        migration.forwards(apps, schema_editor)
+
+        material.refresh_from_db()
+        orphan_product.refresh_from_db()
+        synced_product = Producto.objects.get(material_asociado=material)
+        self.assertEqual(orphan_product.material_asociado_id, self.material.pk)
+        self.assertEqual(synced_product.codigo, material.codigo)
+
+        product_count = Producto.objects.filter(
+            material_asociado__isnull=False,
+        ).count()
+        migration.forwards(apps, schema_editor)
+        self.assertEqual(
+            Producto.objects.filter(
+                material_asociado__isnull=False,
+            ).count(),
+            product_count,
+        )
+
     def test_closure_page_renders_material_catalog_and_table(self):
         Material.objects.create(
             codigo='MAQ-TECN-01',
@@ -2435,11 +2518,22 @@ class MaterialOTAjaxTests(TestCase):
         response = self.client.get(reverse('cierre_ot', args=[self.ot.pk]))
 
         self.assertEqual(response.status_code, 200)
+        rendered = response.content.decode()
         self.assertContains(response, 'Agregar Material / Repuesto')
         self.assertContains(response, 'accept="image/*,application/pdf"')
         self.assertNotContains(response, 'capture="environment"')
         self.assertContains(response, 'Rodamiento')
         self.assertContains(response, 'materiales_ot.js')
+        self.assertEqual(rendered.count('id="modal-agregar-material"'), 1)
+        self.assertEqual(rendered.count('id="btn-guardar-material"'), 1)
+        self.assertEqual(
+            rendered.count('src="/static/js/cierre_ot.js"'),
+            1,
+        )
+        self.assertEqual(
+            rendered.count('src="/static/js/materiales_ot.js?v=20261212-r6"'),
+            1,
+        )
         self.assertContains(response, 'id="buscar-material-unificado" class="form-control" list="materiales-catalogo"')
         self.assertContains(response, 'data-id="')
         self.assertContains(response, 'data-costo="')
@@ -3726,6 +3820,9 @@ class RentabilidadAdminTests(TestCase):
         self.assertEqual(
             material.precio_venta_sugerido,
             Decimal('100.00'),
+        )
+        self.assertTrue(
+            Producto.objects.filter(material_asociado=material).exists(),
         )
         response = self.client.get(
             reverse('gestionar_ot_admin', args=[self.ot.pk]),

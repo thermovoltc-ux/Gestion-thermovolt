@@ -10,6 +10,7 @@ from gestion_mantenimiento.Gestion_ot.pricing import precio_venta_desde_costo
 
 from .models import (
     Bodega,
+    CategoriaProducto,
     ConteoFisico,
     DetalleConteoFisico,
     DetalleRecepcionCompra,
@@ -128,6 +129,50 @@ def sincronizar_material_desde_producto(producto, actualizar_precios=False):
         update_fields.append('precio_venta_sugerido')
     material.save(update_fields=update_fields)
     return material
+
+
+@transaction.atomic
+def asegurar_producto_desde_material(material):
+    material_id = getattr(material, 'pk', material)
+    material = Material.objects.select_for_update().get(pk=material_id)
+
+    producto = Producto.objects.select_for_update().filter(
+        material_asociado_id=material.pk,
+    ).first()
+    if producto:
+        return producto
+
+    categoria, _ = CategoriaProducto.objects.get_or_create(
+        nombre='Repuestos',
+        defaults={
+            'descripcion': 'Productos importados del catálogo de materiales.',
+        },
+    )
+    categoria = CategoriaProducto.objects.select_for_update().get(pk=categoria.pk)
+
+    producto = Producto.objects.select_for_update().filter(
+        tipo_producto=Producto.REPUESTO,
+        material_asociado__isnull=True,
+        nombre__iexact=material.nombre,
+    ).order_by('pk').first()
+    if producto:
+        producto.material_asociado = material
+        producto.save(update_fields=['material_asociado'])
+        return producto
+
+    codigo = (material.codigo or '').strip()
+    if not codigo or Producto.objects.filter(codigo=codigo).exists():
+        codigo = ''
+
+    return Producto.objects.create(
+        codigo=codigo,
+        nombre=material.nombre,
+        tipo_producto=Producto.REPUESTO,
+        material_asociado=material,
+        categoria=categoria,
+        unidad_medida='Unidad',
+        activo=True,
+    )
 
 
 @transaction.atomic

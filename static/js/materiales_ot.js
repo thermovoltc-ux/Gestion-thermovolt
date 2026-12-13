@@ -1,8 +1,14 @@
 document.addEventListener('DOMContentLoaded', function () {
     const addModal = document.getElementById('modal-agregar-material');
+    if (!addModal) {
+        return;
+    }
+    if (addModal.dataset.materialsInitialized === '1') return;
+    addModal.dataset.materialsInitialized = '1';
+
     const searchInput = document.getElementById('buscar-material-unificado');
     const materialsList = document.getElementById('materiales-catalogo');
-    if (!addModal || !searchInput || !materialsList) {
+    if (!searchInput || !materialsList) {
         return;
     }
 
@@ -241,7 +247,11 @@ document.addEventListener('DOMContentLoaded', function () {
     warehouseInput.addEventListener('change', updateAvailableStock);
 
     addButton.addEventListener('click', async function () {
-        if (requestInProgress) {
+        if (
+            requestInProgress
+            || addButton.disabled
+            || addModal.dataset.saving === '1'
+        ) {
             return;
         }
         addError.textContent = '';
@@ -270,6 +280,7 @@ document.addEventListener('DOMContentLoaded', function () {
         addButton.disabled = true;
         requestInProgress = true;
         try {
+            addModal.dataset.saving = '1';
             let materialId;
             const selectedWarehouseOption = warehouseProductInput.selectedOptions[0];
             const linkedMaterialId = selectedWarehouseOption
@@ -324,6 +335,23 @@ document.addEventListener('DOMContentLoaded', function () {
                 createdOption.label = `${createdMaterial.codigo} — ${createdMaterial.nombre}`;
                 catalogOptions.push(createdOption);
                 updateMaterialSuggestions();
+
+                if (
+                    warehouseProductInput
+                    && createdMaterial.producto_almacen_id
+                    && !Array.from(warehouseProductInput.options).some(
+                        option => option.value === String(createdMaterial.producto_almacen_id)
+                    )
+                ) {
+                    const productOption = document.createElement('option');
+                    productOption.value = String(createdMaterial.producto_almacen_id);
+                    productOption.dataset.materialId = materialId;
+                    productOption.textContent = (
+                        `${createdMaterial.producto_almacen_codigo} — `
+                        + `${createdMaterial.nombre} (Unidad)`
+                    );
+                    warehouseProductInput.appendChild(productOption);
+                }
             }
 
             const formData = new FormData();
@@ -370,6 +398,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } finally {
             requestInProgress = false;
             addButton.disabled = false;
+            delete addModal.dataset.saving;
         }
     });
 

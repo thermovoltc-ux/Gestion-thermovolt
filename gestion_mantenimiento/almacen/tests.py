@@ -39,6 +39,7 @@ from .models import (
 from .services import (
     aplicar_conteo_fisico,
     asignar_herramienta_servicio,
+    asegurar_producto_desde_material,
     asegurar_maletin_tecnico,
     cambiar_estado_mantenimiento_herramienta,
     devolver_herramienta_servicio,
@@ -97,6 +98,52 @@ class ProductoStockTests(TestCase):
 
     def test_new_product_has_zero_stock(self):
         self.assertEqual(self.producto.stock, Decimal('0'))
+
+    def test_ensure_product_from_material_reuses_unassociated_product_by_name(self):
+        material = Material.objects.create(
+            codigo='MAT-RODAMIENTO',
+            categoria='repuestos',
+            nombre=self.producto.nombre,
+            costo_base=Decimal('12.00'),
+            precio_venta_sugerido=Decimal('17.14'),
+        )
+
+        producto = asegurar_producto_desde_material(material)
+
+        self.assertEqual(producto.pk, self.producto.pk)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.material_asociado_id, material.pk)
+
+    def test_ensure_product_from_material_creates_active_product(self):
+        material = Material.objects.create(
+            codigo='SYNC-001',
+            categoria='repuestos',
+            nombre='Producto sincronizado nuevo',
+            costo_base=Decimal('12.00'),
+            precio_venta_sugerido=Decimal('17.14'),
+        )
+
+        producto = asegurar_producto_desde_material(material)
+
+        self.assertEqual(producto.codigo, material.codigo)
+        self.assertEqual(producto.nombre, material.nombre)
+        self.assertEqual(producto.unidad_medida, 'Unidad')
+        self.assertTrue(producto.activo)
+        self.assertEqual(producto.material_asociado_id, material.pk)
+
+    def test_ensure_product_from_material_generates_code_when_material_code_is_taken(self):
+        material = Material.objects.create(
+            codigo=self.producto.codigo,
+            categoria='repuestos',
+            nombre='Producto con código ocupado',
+            costo_base=Decimal('12.00'),
+            precio_venta_sugerido=Decimal('17.14'),
+        )
+
+        producto = asegurar_producto_desde_material(material)
+
+        self.assertNotEqual(producto.codigo, material.codigo)
+        self.assertEqual(producto.codigo, 'REP-002')
 
     def test_product_code_is_generated_from_product_type(self):
         repuesto = Producto.objects.create(
