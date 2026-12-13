@@ -3440,6 +3440,27 @@ class RentabilidadAdminTests(TestCase):
         self.assertContains(response, 'id="admin-service-quantity" name="cantidad"')
         self.assertContains(response, 'id="admin-service-price" name="precio_unitario"')
 
+    def test_admin_financial_data_attributes_are_unlocalized(self):
+        from django.utils.translation import override
+
+        cierre = self.ot.cierreot
+        cierre.valor_mano_obra = Decimal('71428.57')
+        cierre.save(update_fields=['valor_mano_obra'])
+        self.client.force_login(self.admin)
+
+        with override('es'):
+            response = self.client.get(
+                reverse('gestionar_ot_admin', args=[self.ot.pk]),
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-total-materiales="200.00"')
+        self.assertContains(response, 'data-costo-materiales="100.00"')
+        self.assertContains(response, 'data-costo-nomina="200.00"')
+        self.assertContains(response, 'data-mano-obra="71428.57"')
+        self.assertContains(response, 'data-ingreso-total="71628.57"')
+        self.assertNotContains(response, 'data-mano-obra="71428,57"')
+
     def test_service_catalog_includes_machinery_cold_and_locative_categories(self):
         catalog_materials = [
             ('MAQ-OT-001', 'maquinaria', 'Maquinaria para tercerizar'),
@@ -3902,6 +3923,54 @@ class RentabilidadAdminTests(TestCase):
         response = self.client.get(reverse('gestionar_ot_admin', args=[self.ot.pk]))
         self.assertContains(response, '$ 300.000,00')
         self.assertContains(response, '$ 300.060,00')
+
+    def test_admin_can_add_service_with_ajax_and_get_recalculated_financials(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse('agregar_servicio_ot_admin', args=[self.ot.pk]),
+            {
+                'nombre': 'Servicio AJAX de prueba',
+                'cantidad': '2.00',
+                'precio_unitario': '50.00',
+            },
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        service_line = ServicioOT.objects.get(orden_trabajo=self.ot)
+        self.assertTrue(data['ok'])
+        self.assertEqual(data['id'], service_line.pk)
+        self.assertEqual(data['nombre'], 'Servicio AJAX de prueba')
+        self.assertEqual(data['cantidad'], '2.00')
+        self.assertEqual(data['precio_unitario'], '50.00')
+        self.assertEqual(data['total'], '100.00')
+        self.assertEqual(
+            data['delete_url'],
+            reverse('eliminar_servicio_ot_admin', args=[self.ot.pk, service_line.pk]),
+        )
+        self.assertEqual(data['mano_obra'], '160.00')
+        self.assertEqual(data['total_materiales'], '200.00')
+        self.assertEqual(data['costo_materiales'], '100.00')
+        self.assertEqual(data['total_facturado'], '360.00')
+        self.assertEqual(data['costo_nomina'], '200.00')
+        self.assertEqual(data['ganancia'], '60.00')
+        self.assertEqual(data['margen'], '16.67')
+
+    def test_admin_ajax_service_validation_failure_returns_json_400(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse('agregar_servicio_ot_admin', args=[self.ot.pk]),
+            {'nombre': 'Servicio incompleto'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()['ok'])
+        self.assertIn('error', response.json())
+        self.assertFalse(ServicioOT.objects.filter(orden_trabajo=self.ot).exists())
 
     def test_admin_can_delete_service_and_recalculate_labor_and_invoice(self):
         servicio = ServicioOT.objects.create(

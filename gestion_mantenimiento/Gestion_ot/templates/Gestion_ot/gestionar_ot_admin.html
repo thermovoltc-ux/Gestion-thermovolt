@@ -33,23 +33,42 @@
     .admin-ot-add-material .admin-ot-margin-option input[type="checkbox"] { width: auto; margin: 0; }
     .admin-ot-add-material .admin-ot-margin-option label { margin: 0; }
     .admin-ot-add-material .field-errors { color: #b91c1c; }
+    .admin-ot-material-preview { display: grid; gap: 3px; margin-top: 8px; color: #475569; font-size: .88rem; }
+    .admin-ot-material-preview strong { color: #0f172a; }
+    .admin-ot-add-material input[readonly] { background: #e2e8f0; color: #334155; }
     .admin-service-form { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 12px; align-items: end; padding: 16px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
     .admin-service-form label { display: block; font-weight: 600; }
     .admin-service-form input { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 9px; border: 1px solid #cbd5e1; border-radius: 6px; }
     .admin-service-form > button { width: auto; padding: 8px 20px; justify-self: start; }
     .admin-ot-actions { display: flex; gap: 8px; }
-    .admin-ot-btn { display: inline-block; border: 0; border-radius: 6px; padding: 9px 13px; background: #2563eb; color: #fff; text-decoration: none; font-weight: 600; cursor: pointer; }
-    .admin-ot-btn-danger { background: #dc2626; }
-    .admin-ot-btn-danger:disabled { opacity: .6; cursor: wait; }
-    .admin-ot-btn-secondary { background: #475569; }
+    .admin-ot-page button.admin-ot-btn, .admin-ot-page a.admin-ot-btn { display: inline-block; border: 0; border-radius: 6px; padding: 9px 13px; background: #2563eb; color: #fff; text-decoration: none; font-weight: 600; cursor: pointer; }
+    .admin-ot-page button.admin-ot-btn:hover, .admin-ot-page a.admin-ot-btn:hover { background: #1d4ed8; }
+    .admin-ot-page button.admin-ot-btn-danger { background: #dc2626; }
+    .admin-ot-page button.admin-ot-btn-danger:hover { background: #b91c1c; }
+    .admin-ot-page button.admin-ot-btn-danger:disabled { opacity: .6; cursor: wait; }
+    .admin-ot-page a.admin-ot-btn-secondary { background: #475569; }
+    .admin-ot-page a.admin-ot-btn-secondary:hover { background: #334155; }
+    .admin-ot-page button.admin-ot-btn-success { background: #059669; }
+    .admin-ot-page button.admin-ot-btn-success:hover { background: #047857; }
     .admin-ot-financials { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; }
     .admin-ot-kpi { padding: 16px; border-radius: 9px; background: #f8fafc; }
     .admin-ot-kpi span { display: block; color: #64748b; font-size: 13px; }
     .admin-ot-kpi strong { display: block; margin-top: 6px; font-size: 21px; }
+    .admin-ot-kpi.is-positive { background: #ecfdf5; border: 1px solid #a7f3d0; }
+    .admin-ot-kpi.is-warning { background: #fffbeb; border: 1px solid #fde68a; }
+    .admin-ot-kpi.is-negative { background: #fef2f2; border: 1px solid #fecaca; }
+    .admin-ot-financial-status { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+    .admin-ot-draft-badge { border-radius: 999px; padding: 5px 10px; background: #e2e8f0; color: #475569; font-size: .8rem; font-weight: 600; }
+    .admin-ot-draft-badge.is-draft { background: #fef3c7; color: #92400e; }
+    .admin-ot-service-preview { min-height: 1.25rem; margin-top: 5px; color: #475569; font-size: .88rem; }
+    .admin-ot-prefactura-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 14px 16px; border: 1px solid #dbeafe; border-radius: 9px; background: #eff6ff; }
+    .admin-ot-prefactura-total { color: #1e3a8a; }
+    .admin-ot-prefactura-total strong { display: block; font-size: 1.25rem; }
     .admin-ot-message { margin: 10px 0; padding: 10px 12px; border-radius: 6px; background: #eff6ff; color: #1e40af; }
     .admin-ot-message:empty { display: none; }
     .admin-ot-message.error { background: #fef2f2; color: #b91c1c; }
     .admin-ot-live { color: #047857; font-weight: 700; }
+    .admin-ot-live.error { color: #b91c1c; }
     .admin-ot-stock { display: block; min-height: 1.25rem; margin-top: 5px; color: #475569; font-size: .88rem; overflow-wrap: anywhere; }
     @media (max-width: 900px) { .admin-ot-meta { grid-template-columns: repeat(3,minmax(0,1fr)); } }
     @media (max-width: 768px) {
@@ -62,6 +81,8 @@
         .admin-ot-material-code { white-space: nowrap; }
         .admin-ot-add-material, .admin-service-form { grid-template-columns: minmax(0,1fr); }
         .admin-ot-actions { flex-wrap: wrap; }
+        .admin-ot-prefactura-bar { align-items: stretch; }
+        .admin-ot-prefactura-bar form, .admin-ot-prefactura-bar button { width: 100%; }
     }
     @media (max-width: 640px) { .admin-ot-page { padding: 14px; } .admin-ot-meta { grid-template-columns: repeat(2,minmax(0,1fr)); } }
     @media (max-width: 380px) { .admin-ot-meta { grid-template-columns: 1fr; } }
@@ -103,6 +124,39 @@
         {% endif %}
     </section>
 
+    <section class="admin-ot-card admin-ot-finance-card" aria-labelledby="admin-finance-heading">
+        <h2 id="admin-finance-heading">Resumen financiero estimado</h2>
+        <div class="admin-ot-financial-status">
+            <span class="admin-ot-draft-badge" data-finance-draft-status>Totales guardados</span>
+        </div>
+        <div class="admin-ot-financials"
+             data-total-materiales="{{ resumen.ingreso_materiales|unlocalize }}"
+             data-costo-materiales="{{ resumen.costo_materiales|unlocalize }}"
+             data-costo-nomina="{{ resumen.costo_nomina|default_if_none:''|unlocalize }}"
+             data-mano-obra="{{ resumen.valor_mano_obra|unlocalize }}"
+             data-ingreso-total="{{ resumen.ingreso_total|unlocalize }}">
+            <div class="admin-ot-kpi"><span>Total venta de materiales</span><strong id="admin-material-total">$ {{ resumen.ingreso_materiales|intcomma }}</strong></div>
+            <div class="admin-ot-kpi"><span>Mano de obra</span><strong id="admin-labor-total">$ {{ resumen.valor_mano_obra|intcomma }}</strong></div>
+            <div class="admin-ot-kpi"><span>Total facturado</span><strong id="admin-invoice-total">$ {{ resumen.ingreso_total|intcomma }}</strong></div>
+            <div class="admin-ot-kpi"><span>Costo de materiales</span><strong id="admin-material-cost">$ {{ resumen.costo_materiales|intcomma }}</strong></div>
+            <div class="admin-ot-kpi"><span>Nómina estimada</span><strong id="admin-payroll-total">{% if resumen.costo_nomina != None %}$ {{ resumen.costo_nomina|intcomma }}{% else %}Sin datos de horas o nómina{% endif %}</strong></div>
+            <div class="admin-ot-kpi" id="admin-profit-card"><span>Ganancia estimada</span><strong id="admin-profit-total">{% if resumen.ganancia != None %}$ {{ resumen.ganancia|intcomma }}{% else %}No calculable{% endif %}</strong></div>
+            <div class="admin-ot-kpi" id="admin-margin-card"><span>Margen estimado</span><strong id="admin-margin-total">{% if resumen.margen != None %}{{ resumen.margen|floatformat:2 }}%{% else %}—{% endif %}</strong></div>
+        </div>
+        <div class="admin-ot-prefactura-bar">
+            <div class="admin-ot-prefactura-total">
+                <span>Total a facturar</span>
+                <strong id="admin-prefactura-total">$ {{ resumen.ingreso_total|intcomma }}</strong>
+            </div>
+            <form method="post" id="admin-ot-billing-form">
+                {% csrf_token %}
+                {% if form.errors %}<div class="admin-ot-message error">{{ form.errors }}</div>{% endif %}
+                <button type="submit" class="admin-ot-btn admin-ot-btn-success">Generar Prefactura</button>
+                <span id="admin-ot-save-message" class="admin-ot-live" role="status" aria-live="polite"></span>
+            </form>
+        </div>
+    </section>
+
     <section class="admin-ot-card">
         <h2>Materiales y repuestos reportados</h2>
         <p class="admin-ot-muted">Puedes ajustar cantidad, costo real y precio de venta aplicado. La foto y observación originales se conservan.</p>
@@ -129,6 +183,7 @@
                                         <label>{{ fila.form.precio_venta_aplicado.label }}{{ fila.form.precio_venta_aplicado }}{{ fila.form.precio_venta_aplicado.errors }}</label>
                                     </div>
                                     <button type="submit" class="admin-ot-btn" style="margin-top:8px;">Guardar material</button>
+                                    <small class="admin-ot-material-preview">Subtotal venta: <strong data-material-subtotal>$ {{ fila.subtotal|intcomma }}</strong></small>
                                 </form>
                             </td>
                             <td data-label="Factura">{% if fila.material_ot.foto_factura %}<a href="{{ fila.material_ot.foto_factura.url }}" target="_blank" rel="noopener">Ver factura</a>{% else %}—{% endif %}</td>
@@ -150,7 +205,8 @@
               action="{% url 'agregar_material_ot_admin' ot.pk %}"
               enctype="multipart/form-data"
               class="admin-ot-add-material"
-              data-stock-picker>
+              data-stock-picker
+              data-admin-material-form>
             {% csrf_token %}
             <h3 style="grid-column:1/-1;margin:0;">Agregar material (Admin)</h3>
             <div>
@@ -161,6 +217,8 @@
                     <option value="F">Frío</option>
                     <option value="L">Locativos</option>
                 </select>
+            </div>
+            <div>
                 <label for="admin-material-search">Material</label>
                 <input type="hidden" name="material" id="admin-material-id">
                 <input type="search" name="material_name" id="admin-material-search" list="admin-materials-datalist" autocomplete="off" required>
@@ -191,6 +249,10 @@
                 <label for="{{ material_admin_form.costo_real.id_for_label }}">Costo unitario real</label>
                 {{ material_admin_form.costo_real }}
                 {% if material_admin_form.costo_real.errors %}<div class="field-errors">{{ material_admin_form.costo_real.errors }}</div>{% endif %}
+                <div class="admin-ot-material-preview" aria-live="polite">
+                    <span>Precio venta sugerido: <strong data-draft-sale-price>—</strong></span>
+                    <span>Subtotal estimado: <strong data-draft-material-subtotal>—</strong></span>
+                </div>
                 <div class="admin-ot-margin-option">
                     <input type="hidden" name="aplicar_margen" value="0">
                     <input type="checkbox" class="form-check-input" id="aplicar-margen" name="aplicar_margen" value="1" checked>
@@ -210,35 +272,36 @@
             <button type="submit" class="admin-ot-btn">➕ Agregar material (Admin)</button>
         </form>
         {{ stock_productos_por_bodega|json_script:"stock-productos-por-bodega" }}
+        {{ costos_promedio_productos|json_script:"costos-promedio-productos" }}
     </section>
 
     <section class="admin-ot-card admin-ot-billing">
         <h2>Facturación del servicio</h2>
-        {% if servicios_ot %}
-            <div class="tv-table-scroll admin-ot-table-wrap">
-                <table class="admin-ot-table tv-mobile-cards">
-                    <thead><tr><th>Servicio</th><th>Cantidad</th><th>Precio unitario</th><th>Total</th><th>Acciones</th></tr></thead>
-                    <tbody>
-                        {% for servicio in servicios_ot %}
-                            <tr data-servicio-row="{{ servicio.pk }}">
-                                <td data-label="Servicio">{{ servicio.nombre }}</td>
-                                <td data-label="Cantidad">{{ servicio.cantidad|intcomma }}</td>
-                                <td data-label="Precio unitario">$ {{ servicio.precio_unitario|intcomma }}</td>
-                                <td data-label="Total">$ {{ servicio.total|intcomma }}</td>
-                                <td data-label="Acciones" class="tv-cell-actions">
-                                    <button type="button"
-                                            class="admin-ot-btn admin-ot-btn-danger btn-eliminar-servicio"
-                                            data-delete-url="{% url 'eliminar_servicio_ot_admin' ot.pk servicio.pk %}"
-                                            aria-label="Eliminar servicio {{ servicio.nombre }}"
-                                            title="Eliminar servicio">Eliminar</button>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        {% endif %}
-        <form method="post" action="{% url 'agregar_servicio_ot_admin' ot.pk %}" class="admin-service-form">
+        <div class="tv-table-scroll admin-ot-table-wrap">
+            <table class="admin-ot-table tv-mobile-cards">
+                <thead><tr><th>Servicio</th><th>Cantidad</th><th>Precio unitario</th><th>Total</th><th>Acciones</th></tr></thead>
+                <tbody data-services-body>
+                    {% for servicio in servicios_ot %}
+                        <tr data-servicio-row="{{ servicio.pk }}">
+                            <td data-label="Servicio">{{ servicio.nombre }}</td>
+                            <td data-label="Cantidad">{{ servicio.cantidad|intcomma }}</td>
+                            <td data-label="Precio unitario">$ {{ servicio.precio_unitario|intcomma }}</td>
+                            <td data-label="Total">$ {{ servicio.total|intcomma }}</td>
+                            <td data-label="Acciones" class="tv-cell-actions">
+                                <button type="button"
+                                        class="admin-ot-btn admin-ot-btn-danger btn-eliminar-servicio"
+                                        data-delete-url="{% url 'eliminar_servicio_ot_admin' ot.pk servicio.pk %}"
+                                        aria-label="Eliminar servicio {{ servicio.nombre }}"
+                                        title="Eliminar servicio">Eliminar</button>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr data-service-empty><td data-label="" colspan="5" class="admin-ot-muted">No hay servicios facturados en esta OT.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <form method="post" id="admin-service-form" action="{% url 'agregar_servicio_ot_admin' ot.pk %}" class="admin-service-form">
             {% csrf_token %}
             <div>
                 <label for="admin-service-name">Servicio</label>
@@ -256,281 +319,14 @@
             <div>
                 <label for="admin-service-price">Precio unitario</label>
                 <input type="number" id="admin-service-price" name="precio_unitario" min="0" step="0.01" required>
+                <small class="admin-ot-service-preview" data-service-subtotal aria-live="polite"></small>
             </div>
             <button type="submit" class="admin-ot-btn">Agregar servicio</button>
+            <span class="admin-ot-message" data-service-message role="status" aria-live="polite"></span>
         </form>
-
-        <form method="post" id="admin-ot-billing-form">
-            {% csrf_token %}
-            {% if form.errors %}<div class="admin-ot-message error">{{ form.errors }}</div>{% endif %}
-            <button type="submit" class="admin-ot-btn" style="margin-top:14px;">Generar Prefactura</button>
-            <span id="admin-ot-save-message" class="admin-ot-live" role="status" aria-live="polite"></span>
-        </form>
-    </section>
-
-    <section class="admin-ot-card">
-        <h2>Resumen financiero estimado</h2>
-        <div class="admin-ot-financials"
-             data-total-materiales="{{ resumen.ingreso_materiales }}"
-             data-costo-materiales="{{ resumen.costo_materiales }}"
-             data-costo-nomina="{{ resumen.costo_nomina|default_if_none:'' }}"
-             data-mano-obra="{{ resumen.valor_mano_obra }}"
-             data-ingreso-total="{{ resumen.ingreso_total }}">
-            <div class="admin-ot-kpi"><span>Total venta de materiales</span><strong id="admin-material-total">$ {{ resumen.ingreso_materiales|intcomma }}</strong></div>
-            <div class="admin-ot-kpi"><span>Mano de obra</span><strong id="admin-labor-total">$ {{ resumen.valor_mano_obra|intcomma }}</strong></div>
-            <div class="admin-ot-kpi"><span>Total facturado</span><strong id="admin-invoice-total">$ {{ resumen.ingreso_total|intcomma }}</strong></div>
-            <div class="admin-ot-kpi"><span>Costo de materiales</span><strong id="admin-material-cost">$ {{ resumen.costo_materiales|intcomma }}</strong></div>
-            <div class="admin-ot-kpi"><span>Nómina estimada</span><strong id="admin-payroll-total">{% if resumen.costo_nomina != None %}$ {{ resumen.costo_nomina|intcomma }}{% else %}Sin datos de horas o nómina{% endif %}</strong></div>
-            <div class="admin-ot-kpi"><span>Ganancia estimada</span><strong id="admin-profit-total">{% if resumen.ganancia != None %}$ {{ resumen.ganancia|intcomma }}{% else %}No calculable{% endif %}</strong></div>
-            <div class="admin-ot-kpi"><span>Margen estimado</span><strong id="admin-margin-total">{% if resumen.margen != None %}{{ resumen.margen|floatformat:2 }}%{% else %}—{% endif %}</strong></div>
-        </div>
     </section>
 </main>
 
 <script src="{% static 'js/materiales_almacen.js' %}?v=20261212-r3" defer></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const root = document.querySelector('[data-ot-admin]');
-    const form = document.getElementById('admin-ot-billing-form');
-    if (!root || !form) return;
-
-    const finance = document.querySelector('.admin-ot-financials');
-    const totalMaterialsEl = document.getElementById('admin-material-total');
-    const materialCostEl = document.getElementById('admin-material-cost');
-    const laborEl = document.getElementById('admin-labor-total');
-    const invoiceEl = document.getElementById('admin-invoice-total');
-    const payrollEl = document.getElementById('admin-payroll-total');
-    const profitEl = document.getElementById('admin-profit-total');
-    const marginEl = document.getElementById('admin-margin-total');
-    const messageEl = document.getElementById('admin-ot-save-message');
-    const csrf = form.querySelector('[name=csrfmiddlewaretoken]').value;
-    const money = value => '$ ' + Number(value || 0).toLocaleString('es-CO', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-    const materialSearch = document.getElementById('admin-material-search');
-    const materialId = document.getElementById('admin-material-id');
-    const materialOptions = Array.from(document.querySelectorAll('#admin-materials-datalist option'));
-    const materialDatalist = document.getElementById('admin-materials-datalist');
-    const materialCategory = document.getElementById('filtro-categoria-material');
-    const materialCostInput = document.querySelector('.admin-ot-add-material [name=costo_real]');
-    const serviceName = document.getElementById('admin-service-name');
-    const servicePrice = document.getElementById('admin-service-price');
-    const serviceOptions = Array.from(document.querySelectorAll('#servicios-datalist option'));
-    const serviceDatalist = document.getElementById('servicios-datalist');
-    const materialCategoryNames = {
-        R: 'repuestos',
-        M: 'maquinaria',
-        F: 'frio',
-        L: 'locativos',
-    };
-
-    function normalizeSearchText(text) {
-        return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
-    }
-
-    function updateDatalist(datalist, options, query) {
-        const normalizedQuery = normalizeSearchText(query.trim());
-        const matches = options.filter(option =>
-            normalizeSearchText(option.value).includes(normalizedQuery)
-        );
-        datalist.replaceChildren(...matches.map(option => option.cloneNode(true)));
-    }
-
-    function parseLocalizedNumber(value) {
-        const cleaned = value.trim().replace('$', '').replace(/\s/g, '');
-        const normalized = cleaned.includes(',')
-            ? cleaned.replace(/\./g, '').replace(',', '.')
-            : cleaned;
-        return normalized ? Number(normalized) : NaN;
-    }
-
-    function formatLocalizedNumber(value, currency) {
-        const number = parseLocalizedNumber(String(value));
-        if (!Number.isFinite(number)) return value;
-        const formatted = number.toLocaleString('es-CO', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        return currency ? '$ ' + formatted : formatted;
-    }
-
-    function formatNumberInput(input, currency) {
-        input.type = 'text';
-        input.inputMode = 'decimal';
-        const unformat = () => {
-            const number = parseLocalizedNumber(input.value);
-            if (Number.isFinite(number)) input.value = String(number);
-        };
-        input.addEventListener('focus', unformat);
-        input.addEventListener('blur', function () {
-            if (input.value.trim()) input.value = formatLocalizedNumber(input.value, currency);
-        });
-        const parentForm = input.closest('form');
-        if (parentForm) {
-            parentForm.addEventListener('submit', function () {
-                unformat();
-            });
-        }
-        if (input.value.trim()) input.value = formatLocalizedNumber(input.value, currency);
-    }
-
-    document.querySelectorAll(
-        '.admin-ot-material-form [name=cantidad], .admin-ot-add-material [name=cantidad], ' +
-        '.admin-service-form [name=cantidad]'
-    ).forEach(input => formatNumberInput(input, false));
-    document.querySelectorAll(
-        '.admin-ot-material-form [name=costo_real], .admin-ot-material-form [name=precio_venta_aplicado], ' +
-        '.admin-ot-add-material [name=costo_real], .admin-service-form [name=precio_unitario]'
-    ).forEach(input => formatNumberInput(input, true));
-
-    function matchingMaterials() {
-        const category = materialCategoryNames[materialCategory.value];
-        return materialOptions.filter(option => option.dataset.categoria === category);
-    }
-
-    function filterMaterials() {
-        const categoryOptions = matchingMaterials();
-        updateDatalist(materialDatalist, categoryOptions, materialSearch.value);
-        const match = categoryOptions.find(option =>
-            normalizeSearchText(option.value.trim()) === normalizeSearchText(materialSearch.value.trim())
-        );
-        materialId.value = match ? match.dataset.materialId : '';
-        materialCostInput.value = match
-            ? formatLocalizedNumber(match.dataset.costoBase, true)
-            : '';
-    }
-
-    materialSearch.addEventListener('input', function () {
-        filterMaterials();
-    });
-
-    materialCategory.addEventListener('change', function () {
-        filterMaterials();
-    });
-    filterMaterials();
-
-    serviceName.addEventListener('input', function () {
-        updateDatalist(serviceDatalist, serviceOptions, serviceName.value);
-        const match = serviceOptions.find(option =>
-            normalizeSearchText(option.value.trim()) === normalizeSearchText(serviceName.value.trim())
-        );
-        if (match) {
-            serviceName.value = match.value;
-            servicePrice.value = formatLocalizedNumber(match.dataset.precio, true);
-            updateDatalist(serviceDatalist, serviceOptions, serviceName.value);
-        } else {
-            servicePrice.value = '';
-        }
-    });
-
-    function materialTotal() {
-        let total = 0;
-        document.querySelectorAll('.admin-ot-material-form').forEach(function (materialForm) {
-            const quantity = parseLocalizedNumber(materialForm.querySelector('[name=cantidad]').value) || 0;
-            const sale = parseLocalizedNumber(materialForm.querySelector('[name=precio_venta_aplicado]').value) || 0;
-            total += quantity * sale;
-        });
-        return total;
-    }
-
-    function materialCostTotal() {
-        let total = 0;
-        document.querySelectorAll('.admin-ot-material-form').forEach(function (materialForm) {
-            const quantity = parseLocalizedNumber(materialForm.querySelector('[name=cantidad]').value) || 0;
-            const cost = parseLocalizedNumber(materialForm.querySelector('[name=costo_real]').value) || 0;
-            total += quantity * cost;
-        });
-        return total;
-    }
-
-    function updatePreview() {
-        const materials = materialTotal();
-        const materialCost = materialCostTotal();
-        const labor = Number(finance.dataset.manoObra || 0);
-        const invoice = materials + labor;
-        const payrollRaw = finance.dataset.costoNomina;
-        totalMaterialsEl.textContent = money(materials);
-        materialCostEl.textContent = money(materialCost);
-        laborEl.textContent = money(labor);
-        invoiceEl.textContent = money(invoice);
-        finance.dataset.ingresoTotal = invoice;
-        finance.dataset.costoMateriales = materialCost;
-        if (payrollRaw !== '') {
-            const profit = invoice - Number(finance.dataset.costoMateriales || 0) - Number(payrollRaw);
-            profitEl.textContent = money(profit);
-            marginEl.textContent = invoice ? ((profit * 100 / invoice).toFixed(2) + '%') : '—';
-        }
-    }
-
-    document.querySelectorAll('.admin-ot-material-form input').forEach(input => input.addEventListener('input', updatePreview));
-    updatePreview();
-
-    document.querySelectorAll('.btn-eliminar-servicio').forEach(function (button) {
-        button.addEventListener('click', async function () {
-            if (!window.confirm('¿Eliminar este servicio de la OT?')) return;
-            button.disabled = true;
-            messageEl.classList.remove('error');
-            messageEl.textContent = 'Eliminando servicio…';
-            try {
-                const response = await fetch(button.dataset.deleteUrl, {
-                    method: 'POST',
-                    headers: {
-                        'X-CSRFToken': csrf,
-                        'X-Requested-With': 'XMLHttpRequest',
-                    },
-                    credentials: 'same-origin',
-                });
-                const data = await response.json();
-                if (!response.ok || !data.ok) {
-                    throw new Error(data.error || 'No se pudo eliminar el servicio.');
-                }
-                const row = button.closest('tr');
-                const tbody = row.parentElement;
-                row.remove();
-                if (!tbody.querySelector('[data-servicio-row]')) {
-                    const emptyRow = document.createElement('tr');
-                    const emptyCell = document.createElement('td');
-                    emptyCell.colSpan = 5;
-                    emptyCell.dataset.label = '';
-                    emptyCell.className = 'admin-ot-muted';
-                    emptyCell.textContent = 'No hay servicios facturados en esta OT.';
-                    emptyRow.appendChild(emptyCell);
-                    tbody.appendChild(emptyRow);
-                }
-                finance.dataset.manoObra = data.mano_obra;
-                finance.dataset.ingresoTotal = data.total_facturado;
-                updatePreview();
-                messageEl.textContent = 'Se eliminó el servicio y se actualizó la facturación.';
-            } catch (error) {
-                messageEl.classList.add('error');
-                messageEl.textContent = error.message;
-                button.disabled = false;
-            }
-        });
-    });
-
-    form.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        messageEl.textContent = 'Guardando…';
-        try {
-            const response = await fetch(root.dataset.updateUrl, {
-                method: 'POST',
-                headers: {'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest'},
-                body: new FormData(form),
-                credentials: 'same-origin'
-            });
-            const data = await response.json();
-            if (!response.ok || !data.ok) {
-                messageEl.textContent = data.error || 'Revisa los datos del formulario.';
-                messageEl.classList.add('error');
-                return;
-            }
-            finance.dataset.totalMateriales = data.total_materiales;
-            finance.dataset.manoObra = data.mano_obra;
-            if (data.costo_nomina !== null) finance.dataset.costoNomina = data.costo_nomina;
-            messageEl.classList.remove('error');
-            messageEl.textContent = 'Prefactura generada. Redirigiendo a Facturación…';
-            window.location.href = data.redirect_url;
-        } catch (error) {
-            messageEl.classList.add('error');
-            messageEl.textContent = 'No se pudo guardar. Comprueba tu conexión e inténtalo de nuevo.';
-        }
-    });
-});
-</script>
+<script src="{% static 'js/gestionar_ot_admin.js' %}?v=20261212-r1" defer></script>
 {% endblock %}

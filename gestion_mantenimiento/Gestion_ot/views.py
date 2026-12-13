@@ -1750,6 +1750,9 @@ def gestionar_ot_admin(request, ot_id):
         {
             'material_ot': material_ot,
             'form': MaterialOTAdminForm(instance=material_ot),
+            'subtotal': (
+                material_ot.precio_venta_aplicado * material_ot.cantidad
+            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP),
         }
         for material_ot in ot.materiales.all()
     ]
@@ -1758,6 +1761,11 @@ def gestionar_ot_admin(request, ot_id):
         tipo_producto=Producto.REPUESTO,
         activo=True,
     ).order_by('nombre', 'codigo')
+    productos_almacen = list(productos_almacen)
+    costos_promedio_productos = {
+        str(producto.pk): str(producto.costo_promedio_actual)
+        for producto in productos_almacen
+    }
     bodegas_materiales = list(_bodegas_disponibles_para_ot(ot))
     stock_productos_por_bodega = _stock_productos_por_bodega(
         productos_almacen,
@@ -1780,6 +1788,7 @@ def gestionar_ot_admin(request, ot_id):
                 permitir_margen=True,
             ),
             'productos_almacen': productos_almacen,
+            'costos_promedio_productos': costos_promedio_productos,
             'bodegas_materiales': bodegas_materiales,
             'stock_productos_por_bodega': stock_productos_por_bodega,
             'material_catalogo_form': MaterialForm(),
@@ -1918,13 +1927,24 @@ def agregar_material_ot_admin(request, ot_id):
 @login_required
 @require_POST
 def agregar_servicio_ot_admin(request, ot_id):
+    es_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest'
     if not _es_admin_rentabilidad(request):
+        if es_ajax:
+            return JsonResponse(
+                {'ok': False, 'error': 'No tenés permiso para agregar servicios a esta OT.'},
+                status=403,
+            )
         messages.error(request, 'No tenés permiso para agregar servicios a esta OT.')
         return redirect('dashboard')
 
     ot = get_object_or_404(_ordenes_filtradas_por_co(request), pk=ot_id)
     form = ServicioOTForm(request.POST)
     if not form.is_valid():
+        if es_ajax:
+            return JsonResponse(
+                {'ok': False, 'error': form.errors.as_text()},
+                status=400,
+            )
         messages.error(
             request,
             f'No se pudo agregar el servicio: {form.errors.as_text()}',
@@ -1956,7 +1976,7 @@ def agregar_servicio_ot_admin(request, ot_id):
             )
             servicio_catalogo.save()
 
-        ServicioOT.objects.create(
+        servicio = ServicioOT.objects.create(
             orden_trabajo=ot,
             nombre=nombre,
             cantidad=cantidad,
@@ -1968,6 +1988,40 @@ def agregar_servicio_ot_admin(request, ot_id):
             + total_servicio
         )
         cierre.save(update_fields=['valor_mano_obra'])
+        resumen = _calcular_costos_ot(ot, cierre)
+
+    if es_ajax:
+        return JsonResponse({
+            'ok': True,
+            'id': servicio.pk,
+            'nombre': servicio.nombre,
+            'cantidad': str(servicio.cantidad),
+            'precio_unitario': str(servicio.precio_unitario),
+            'total': str(servicio.total),
+            'delete_url': reverse(
+                'eliminar_servicio_ot_admin',
+                args=[ot.pk, servicio.pk],
+            ),
+            'mano_obra': str(resumen['valor_mano_obra']),
+            'total_materiales': str(resumen['ingreso_materiales']),
+            'costo_materiales': str(resumen['costo_materiales']),
+            'total_facturado': str(resumen['ingreso_total']),
+            'costo_nomina': (
+                str(resumen['costo_nomina'])
+                if resumen['costo_nomina'] is not None
+                else None
+            ),
+            'ganancia': (
+                str(resumen['ganancia'])
+                if resumen['ganancia'] is not None
+                else None
+            ),
+            'margen': (
+                str(resumen['margen'])
+                if resumen['margen'] is not None
+                else None
+            ),
+        })
 
     messages.success(request, 'Se agregó el servicio y se actualizó el valor de mano de obra.')
     return redirect('gestionar_ot_admin', ot_id=ot.pk)
