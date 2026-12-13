@@ -1,8 +1,13 @@
 {% load l10n humanize %}
 <div class="materiales-ot-modal" id="modal-agregar-material" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-material" hidden>
     <div class="materiales-ot-modal-content">
-        {% csrf_token %}
         <h3 id="titulo-modal-material">Agregar material a la OT</h3>
+        <div class="materiales-ot-mode-switch" role="group" aria-label="Tipo de material">
+            <button type="button" class="is-active" data-materials-mode="catalog">Del catálogo / almacén</button>
+            <button type="button" data-materials-mode="purchase">Compra rápida en campo</button>
+        </div>
+        <div data-materials-panel="catalog">
+        {% csrf_token %}
         <div class="materiales-ot-field">
             <label for="buscar-material-unificado">Buscar material o repuesto</label>
             <input type="search" id="buscar-material-unificado" class="form-control" list="materiales-catalogo" autocomplete="off" maxlength="150" placeholder="Ej: Rodamiento 6205...">
@@ -21,6 +26,18 @@
                 {% endfor %}
             </select>
             <small>Al seleccionarlo, el costo real se calcula con el promedio ponderado del Kardex.</small>
+        </div>
+        <div class="materiales-ot-field">
+            <label for="bodega-origen-material">Bodega de consumo (opcional)</label>
+            <select id="bodega-origen-material" class="form-control">
+                <option value="">Automática: maletín si alcanza; si no, Bodega Principal</option>
+                {% for bodega in bodegas_materiales %}
+                <option value="{{ bodega.pk }}" data-bodega-tipo="{{ bodega.tipo }}">
+                    {% if bodega.es_principal %}Bodega Principal{% elif bodega.tipo == 'MALETIN_TECNICO' %}Maletín del técnico asignado — {{ bodega.nombre }}{% else %}{{ bodega.nombre }}{% endif %}
+                </option>
+                {% endfor %}
+            </select>
+            <small id="stock-disponible-material" aria-live="polite">Selecciona un producto para consultar existencias.</small>
         </div>
         <div class="materiales-ot-field">
             <label for="input-cantidad">Cantidad</label>
@@ -44,5 +61,48 @@
             <button type="button" class="cierre-ot-btn cierre-ot-btn-secondary" id="btn-cancelar-material">Cancelar</button>
             <button type="button" class="cierre-ot-btn cierre-ot-btn-primary" id="btn-guardar-material">Guardar material</button>
         </div>
+        </div>
+        <form method="post" enctype="multipart/form-data" action="#" class="materiales-ot-purchase-form" data-materials-panel="purchase" data-quick-purchase-form hidden>
+            {% csrf_token %}
+            <p class="materiales-ot-purchase-note">Registra la compra en ferretería y su consumo inmediato en esta OT.</p>
+            <div class="materiales-ot-field">
+                {{ compra_rapida_form.producto.label_tag }}
+                {{ compra_rapida_form.producto }}
+            </div>
+            <div class="materiales-ot-field">
+                {{ compra_rapida_form.nombre_producto.label_tag }}
+                {{ compra_rapida_form.nombre_producto }}
+                <small>Completa este campo solo si el repuesto aún no está en el catálogo.</small>
+            </div>
+            <div class="materiales-ot-field">
+                {{ compra_rapida_form.cantidad.label_tag }}
+                {{ compra_rapida_form.cantidad }}
+            </div>
+            <div class="materiales-ot-field">
+                {{ compra_rapida_form.costo_unitario.label_tag }}
+                {{ compra_rapida_form.costo_unitario }}
+            </div>
+            <div class="materiales-ot-field">
+                {{ compra_rapida_form.proveedor.label_tag }}
+                {{ compra_rapida_form.proveedor }}
+            </div>
+            <div class="materiales-ot-field">
+                {{ compra_rapida_form.numero_factura.label_tag }}
+                {{ compra_rapida_form.numero_factura }}
+            </div>
+            <div class="materiales-ot-field">
+                {{ compra_rapida_form.archivo_soporte.label_tag }}
+                {{ compra_rapida_form.archivo_soporte }}
+            </div>
+            <div class="materiales-ot-field">
+                {{ compra_rapida_form.observaciones.label_tag }}
+                {{ compra_rapida_form.observaciones }}
+            </div>
+            <div class="materiales-ot-actions">
+                <button type="button" class="cierre-ot-btn cierre-ot-btn-secondary" data-cancel-material-purchase>Cancelar</button>
+                <button type="submit" class="cierre-ot-btn cierre-ot-btn-primary">Registrar compra y consumo</button>
+            </div>
+        </form>
     </div>
 </div>
+{{ stock_productos_por_bodega|json_script:"stock-productos-por-bodega" }}

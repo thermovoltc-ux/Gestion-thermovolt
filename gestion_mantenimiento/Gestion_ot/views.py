@@ -29,6 +29,7 @@ from .forms import (
     CierreOtActividadFormSet,
     MaterialForm,
     MaterialOTForm,
+    CompraRapidaCampoOTForm,
     ServicioOTForm,
 )
 from gestion_mantenimiento.solicitudes.models import Solicitud
@@ -80,7 +81,18 @@ from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile
 from .drive_utils import subir_pdf_a_drive, subir_pdf_privado_a_drive, descargar_archivo_privado_drive, iterar_archivo_privado_drive
 from .storage import GoogleDriveMediaStorage
-from gestion_mantenimiento.almacen.models import MovimientoInventario, Producto
+from gestion_mantenimiento.almacen.models import (
+    Bodega,
+    CategoriaProducto,
+    MovimientoInventario,
+    Producto,
+    Proveedor,
+)
+from gestion_mantenimiento.almacen.services import (
+    registrar_compra_rapida_campo_ot,
+    sincronizar_material_desde_producto,
+)
+from .pricing import precio_venta_desde_costo as _precio_venta_desde_costo
 from googleapiclient.errors import HttpError
 
 
@@ -1430,6 +1442,23 @@ def listar_ot(request):
             })
 
     vista_calendario = request.GET.get('vista') == 'calendario'
+    productos_almacen = (
+        Producto.objects.filter(
+            tipo_producto=Producto.REPUESTO,
+            activo=True,
+        ).select_related('material_asociado').order_by('nombre', 'codigo')
+        if es_tecnico
+        else Producto.objects.none()
+    )
+    bodegas_materiales = (
+        list(_bodegas_disponibles_para_tecnico(request.user))
+        if es_tecnico
+        else []
+    )
+    stock_productos_por_bodega = _stock_productos_por_bodega(
+        productos_almacen,
+        bodegas_materiales,
+    )
 
     return render(request, 'Gestion_ot/listar_ot.html', {
         'ots': ots,
@@ -1438,10 +1467,16 @@ def listar_ot(request):
         'vista_calendario': vista_calendario,
         'puede_gestionar': puede_gestionar,
         'puede_cargar_materiales': es_tecnico,
+        'compra_rapida_form': (
+            CompraRapidaCampoOTForm() if es_tecnico else None
+        ),
         'materiales_catalogo': (
             Material.objects.filter(categoria='repuestos').order_by('nombre')
             if es_tecnico else Material.objects.none()
         ),
+        'productos_almacen': productos_almacen,
+        'bodegas_materiales': bodegas_materiales,
+        'stock_productos_por_bodega': stock_productos_por_bodega,
     })
 
 
@@ -1675,15 +1710,6 @@ def facturacion_admin(request):
     )
 
 
-def _precio_venta_desde_costo(costo, categoria):
-    if categoria not in {'repuestos', 'maquinaria', 'frio', 'locativos'}:
-        return costo
-    return (costo / Decimal('0.7')).quantize(
-        Decimal('0.01'),
-        rounding=ROUND_HALF_UP,
-    )
-
-
 @login_required
 def gestionar_ot_admin(request, ot_id):
     if not _es_admin_rentabilidad(request):
@@ -1725,6 +1751,15 @@ def gestionar_ot_admin(request, ot_id):
         for material_ot in ot.materiales.all()
     ]
     resumen = _calcular_costos_ot(ot, cierre)
+    productos_almacen = Producto.objects.filter(
+        tipo_producto=Producto.REPUESTO,
+        activo=True,
+    ).order_by('nombre', 'codigo')
+    bodegas_materiales = list(_bodegas_disponibles_para_ot(ot))
+    stock_productos_por_bodega = _stock_productos_por_bodega(
+        productos_almacen,
+        bodegas_materiales,
+    )
     return render(
         request,
         'Gestion_ot/gestionar_ot_admin.html',
@@ -1732,7 +1767,18 @@ def gestionar_ot_admin(request, ot_id):
             'ot': ot,
             'cierre': cierre,
             'form': form,
-            'material_admin_form': MaterialOTForm(),
+            'material_admin_form': MaterialOTForm(
+                bodegas_queryset=Bodega.objects.filter(
+                    pk__in=[bodega.pk for bodega in bodegas_materiales],
+                    activa=True,
+                ),
+            ),
+            'compra_rapida_form': CompraRapidaCampoOTForm(
+                permitir_margen=True,
+            ),
+            'productos_almacen': productos_almacen,
+            'bodegas_materiales': bodegas_materiales,
+            'stock_productos_por_bodega': stock_productos_por_bodega,
             'material_catalogo_form': MaterialForm(),
             'categorias_material': [
                 ('repuestos', 'Repuestos'),
@@ -1779,6 +1825,7 @@ def agregar_material_ot_admin(request, ot_id):
             'Para descontar un producto de almacén, selecciona un material existente del catálogo.',
         )
         return redirect('gestionar_ot_admin', ot_id=ot.pk)
+    bodegas_ot = _bodegas_disponibles_para_ot(ot)
 
     category_by_prefix = {
         prefix: category
@@ -1791,7 +1838,11 @@ def agregar_material_ot_admin(request, ot_id):
         messages.error(request, 'La categoría seleccionada para el material no es válida.')
         return redirect('gestionar_ot_admin', ot_id=ot.pk)
 
-    form = MaterialOTForm(post_data, request.FILES)
+    form = MaterialOTForm(
+        post_data,
+        request.FILES,
+        bodegas_queryset=bodegas_ot,
+    )
     if not form.is_valid() and not post_data.get('material') and material_name:
         validation_errors = set(form.errors) - {'material'}
         if not validation_errors and len(material_name) <= 150:
@@ -1816,7 +1867,11 @@ def agregar_material_ot_admin(request, ot_id):
                     material.save()
                     post_data['material'] = str(material.pk)
             if post_data.get('material'):
-                form = MaterialOTForm(post_data, request.FILES)
+                form = MaterialOTForm(
+                    post_data,
+                    request.FILES,
+                    bodegas_queryset=bodegas_ot,
+                )
     if not form.is_valid():
         messages.error(
             request,
@@ -2020,19 +2075,85 @@ def actualizar_material_ot_admin(request, ot_id, material_ot_id):
     if not _es_admin_rentabilidad(request):
         return redirect('dashboard')
 
-    material_ot = get_object_or_404(
-        MaterialOT.objects.select_related('orden_trabajo').filter(
-            orden_trabajo__in=_ordenes_filtradas_por_co(request),
-        ),
-        pk=material_ot_id,
-        orden_trabajo_id=ot_id,
-    )
-    form = MaterialOTAdminForm(request.POST, instance=material_ot)
-    if form.is_valid():
-        form.save()
-        messages.success(request, 'Se actualizaron cantidad, costo y precio de venta del material.')
-    else:
-        messages.error(request, f'No se pudo actualizar el material: {form.errors.as_text()}')
+    try:
+        with transaction.atomic():
+            material_ot = get_object_or_404(
+                MaterialOT.objects.select_for_update().select_related(
+                    'orden_trabajo',
+                    'producto_almacen',
+                    'bodega_origen',
+                ).filter(
+                    orden_trabajo__in=_ordenes_filtradas_por_co(request),
+                ),
+                pk=material_ot_id,
+                orden_trabajo_id=ot_id,
+            )
+            cantidad_anterior = material_ot.cantidad
+            costo_anterior = material_ot.costo_real
+            form = MaterialOTAdminForm(request.POST, instance=material_ot)
+            if not form.is_valid():
+                messages.error(
+                    request,
+                    f'No se pudo actualizar el material: {form.errors.as_text()}',
+                )
+                return redirect('gestionar_ot_admin', ot_id=ot_id)
+
+            actualizado = form.save(commit=False)
+            producto_id = material_ot.producto_almacen_id
+            if producto_id and actualizado.cantidad != cantidad_anterior:
+                producto = Producto.objects.select_for_update().get(pk=producto_id)
+                bodega = (
+                    material_ot.bodega_origen
+                    if material_ot.bodega_origen_id
+                    else Bodega.obtener_principal()
+                )
+                diferencia = actualizado.cantidad - cantidad_anterior
+                if diferencia > 0:
+                    disponible = producto.stock_en_bodega(bodega)
+                    if disponible < diferencia:
+                        messages.error(
+                            request,
+                            f'No se pudo aumentar la cantidad: stock insuficiente en {bodega}. '
+                            f'Disponible: {disponible} {producto.unidad_medida}.',
+                        )
+                        return redirect('gestionar_ot_admin', ot_id=ot_id)
+                    MovimientoInventario.objects.create(
+                        producto=producto,
+                        bodega=bodega,
+                        tipo=MovimientoInventario.SALIDA,
+                        origen_operacion=MovimientoInventario.CONSUMO_OT,
+                        cantidad=diferencia,
+                        costo_unitario=producto.costo_promedio_actual,
+                        usuario=request.user,
+                        orden_trabajo=material_ot.orden_trabajo,
+                        documento_referencia=f'OT-{ot_id}',
+                        observaciones=f'Ajuste de cantidad de MaterialOT #{material_ot.pk}.',
+                    )
+                else:
+                    MovimientoInventario.objects.create(
+                        producto=producto,
+                        bodega=bodega,
+                        tipo=MovimientoInventario.ENTRADA,
+                        origen_operacion=MovimientoInventario.REINTEGRO_OT,
+                        cantidad=-diferencia,
+                        costo_unitario=costo_anterior,
+                        usuario=request.user,
+                        orden_trabajo=material_ot.orden_trabajo,
+                        documento_referencia=f'OT-{ot_id}',
+                        observaciones=f'Reintegro por ajuste de MaterialOT #{material_ot.pk}.',
+                    )
+                actualizado.bodega_origen = bodega
+
+            actualizado.save()
+            messages.success(
+                request,
+                'Se actualizaron cantidad, costo y precio de venta del material.',
+            )
+    except ValidationError as exc:
+        messages.error(
+            request,
+            f'No se pudo actualizar el material: {" ".join(exc.messages)}',
+        )
     return redirect('gestionar_ot_admin', ot_id=ot_id)
 
 
@@ -2042,14 +2163,40 @@ def eliminar_material_ot_admin(request, ot_id, material_ot_id):
     if not _es_admin_rentabilidad(request):
         return redirect('dashboard')
 
-    material_ot = get_object_or_404(
-        MaterialOT.objects.select_related('orden_trabajo').filter(
-            orden_trabajo__in=_ordenes_filtradas_por_co(request),
-        ),
-        pk=material_ot_id,
-        orden_trabajo_id=ot_id,
-    )
-    material_ot.delete()
+    with transaction.atomic():
+        material_ot = get_object_or_404(
+            MaterialOT.objects.select_for_update().select_related(
+                'orden_trabajo',
+                'producto_almacen',
+                'bodega_origen',
+            ).filter(
+                orden_trabajo__in=_ordenes_filtradas_por_co(request),
+            ),
+            pk=material_ot_id,
+            orden_trabajo_id=ot_id,
+        )
+        if material_ot.producto_almacen_id:
+            producto = Producto.objects.select_for_update().get(
+                pk=material_ot.producto_almacen_id,
+            )
+            bodega = (
+                material_ot.bodega_origen
+                if material_ot.bodega_origen_id
+                else Bodega.obtener_principal()
+            )
+            MovimientoInventario.objects.create(
+                producto=producto,
+                bodega=bodega,
+                tipo=MovimientoInventario.ENTRADA,
+                origen_operacion=MovimientoInventario.REINTEGRO_OT,
+                cantidad=material_ot.cantidad,
+                costo_unitario=material_ot.costo_real,
+                usuario=request.user,
+                orden_trabajo=material_ot.orden_trabajo,
+                documento_referencia=f'OT-{ot_id}',
+                observaciones=f'Reintegro por eliminación de MaterialOT #{material_ot.pk}.',
+            )
+        material_ot.delete()
     messages.success(request, 'Se eliminó el material de esta OT.')
     return redirect('gestionar_ot_admin', ot_id=ot_id)
 
@@ -2577,6 +2724,65 @@ def _ot_tecnico_en_proceso(request, ot_id):
     )
 
 
+def _bodegas_disponibles_para_tecnico(tecnico):
+    bodega_principal = Bodega.obtener_principal()
+    bodegas = Bodega.objects.filter(pk=bodega_principal.pk, activa=True)
+    if tecnico:
+        maletin = Bodega.objects.filter(
+            tipo=Bodega.MALETIN_TECNICO,
+            responsable=tecnico,
+            activa=True,
+        ).first()
+        if maletin:
+            bodegas = Bodega.objects.filter(
+                pk__in=[bodega_principal.pk, maletin.pk],
+                activa=True,
+            )
+    return bodegas.order_by('tipo', 'nombre', 'codigo')
+
+
+def _bodegas_disponibles_para_ot(ot):
+    tecnico = User.objects.filter(
+        username=ot.tecnico_asignado,
+        is_active=True,
+    ).first()
+    return _bodegas_disponibles_para_tecnico(tecnico)
+
+
+def _stock_productos_por_bodega(productos, bodegas):
+    producto_ids = [producto.pk for producto in productos]
+    bodega_ids = [bodega.pk for bodega in bodegas]
+    if not producto_ids or not bodega_ids:
+        return {}
+    filas = MovimientoInventario.objects.filter(
+        producto_id__in=producto_ids,
+        bodega_id__in=bodega_ids,
+    ).values(
+        'producto_id',
+        'bodega_id',
+    ).annotate(
+        stock=models.Sum(
+            models.Case(
+                models.When(
+                    tipo=MovimientoInventario.SALIDA,
+                    then=models.F('cantidad') * Decimal('-1'),
+                ),
+                default=models.F('cantidad'),
+                output_field=models.DecimalField(
+                    max_digits=14,
+                    decimal_places=3,
+                ),
+            ),
+        ),
+    )
+    existencias = {}
+    for fila in filas:
+        existencias.setdefault(str(fila['producto_id']), {})[
+            str(fila['bodega_id'])
+        ] = str(fila['stock'] or Decimal('0'))
+    return existencias
+
+
 @login_required
 def drive_media(request, file_id):
     from gestion_mantenimiento.Activos.models import Equipo, Ubicacion
@@ -2711,7 +2917,7 @@ def _guardar_material_ot_sin_reintento(
                 pk=material_ot.producto_almacen_id,
             )
             if observaciones_vacias and sin_foto:
-                existente = MaterialOT.objects.filter(
+                existentes = MaterialOT.objects.filter(
                     orden_trabajo=ot_bloqueada,
                     material=material_ot.material,
                     producto_almacen=producto,
@@ -2719,16 +2925,63 @@ def _guardar_material_ot_sin_reintento(
                 ).filter(
                     (Q(foto_factura='') | Q(foto_factura__isnull=True))
                     & (Q(observaciones='') | Q(observaciones__isnull=True))
+                )
+                if material_ot.bodega_origen_id:
+                    existentes = existentes.filter(
+                        bodega_origen_id=material_ot.bodega_origen_id,
+                    )
+                existente = existentes.order_by('pk').first()
+                if existente:
+                    return existente, False
+
+            if material_ot.bodega_origen_id:
+                bodega = Bodega.objects.select_for_update().get(
+                    pk=material_ot.bodega_origen_id,
+                    activa=True,
+                )
+            else:
+                tecnico = User.objects.filter(
+                    username=ot_bloqueada.tecnico_asignado,
+                    is_active=True,
+                ).first()
+                maletin = (
+                    Bodega.objects.select_for_update().filter(
+                        tipo=Bodega.MALETIN_TECNICO,
+                        responsable=tecnico,
+                        activa=True,
+                    ).first()
+                    if tecnico
+                    else None
+                )
+                bodega = (
+                    maletin
+                    if maletin
+                    and producto.stock_en_bodega(maletin) >= material_ot.cantidad
+                    else Bodega.obtener_principal()
+                )
+                bodega = Bodega.objects.select_for_update().get(pk=bodega.pk)
+
+            if observaciones_vacias and sin_foto and not material_ot.bodega_origen_id:
+                existente = MaterialOT.objects.filter(
+                    orden_trabajo=ot_bloqueada,
+                    material=material_ot.material,
+                    producto_almacen=producto,
+                    cantidad=material_ot.cantidad,
+                    bodega_origen=bodega,
+                ).filter(
+                    (Q(foto_factura='') | Q(foto_factura__isnull=True))
+                    & (Q(observaciones='') | Q(observaciones__isnull=True))
                 ).order_by('pk').first()
                 if existente:
                     return existente, False
 
-            stock_actual = producto.stock
+            stock_actual = producto.stock_en_bodega(bodega)
             if stock_actual < material_ot.cantidad:
                 raise ValidationError(
-                    f'Stock insuficiente para {producto}. Disponible: '
+                    f'Stock insuficiente para {producto} en {bodega}. Disponible: '
                     f'{stock_actual} {producto.unidad_medida}.',
                 )
+            material_ot.bodega_origen = bodega
             material_ot.costo_real = producto.costo_promedio_actual
         if aplicar_margen:
             material_ot.precio_venta_aplicado = _precio_venta_desde_costo(
@@ -2756,10 +3009,13 @@ def _guardar_material_ot_sin_reintento(
         if producto:
             MovimientoInventario.objects.create(
                 producto=producto,
+                bodega=material_ot.bodega_origen,
                 tipo=MovimientoInventario.SALIDA,
+                origen_operacion=MovimientoInventario.CONSUMO_OT,
                 cantidad=material_ot.cantidad,
                 costo_unitario=material_ot.costo_real,
                 usuario=usuario,
+                orden_trabajo=ot_bloqueada,
                 documento_referencia=f'OT-{ot_bloqueada.pk}',
                 observaciones=f'Consumo de MaterialOT #{material_ot.pk}.',
             )
@@ -2824,7 +3080,11 @@ def agregar_material_ot(request, ot_id):
             status=400,
         )
 
-    form = MaterialOTForm(request.POST, request.FILES)
+    form = MaterialOTForm(
+        request.POST,
+        request.FILES,
+        bodegas_queryset=_bodegas_disponibles_para_ot(ot),
+    )
     if not form.is_valid():
         return JsonResponse(
             {'ok': False, 'errors': _errores_formulario_json(form)},
@@ -2854,7 +3114,11 @@ def agregar_material_ot(request, ot_id):
 @require_POST
 def agregar_material_rapido_ot(request, ot_id):
     ot = _ot_tecnico_en_proceso(request, ot_id)
-    form = MaterialOTForm(request.POST, request.FILES)
+    form = MaterialOTForm(
+        request.POST,
+        request.FILES,
+        bodegas_queryset=_bodegas_disponibles_para_ot(ot),
+    )
     if not form.is_valid():
         return JsonResponse(
             {'ok': False, 'errors': _errores_formulario_json(form)},
@@ -2881,6 +3145,87 @@ def agregar_material_rapido_ot(request, ot_id):
 
 
 @login_required
+@require_POST
+def compra_rapida_campo_ot(request, ot_id):
+    es_admin = _es_admin_rentabilidad(request)
+    if es_admin:
+        ot = get_object_or_404(
+            _ordenes_filtradas_por_co(request),
+            pk=ot_id,
+        )
+    else:
+        ot = _ot_tecnico_en_proceso(request, ot_id)
+
+    form = CompraRapidaCampoOTForm(
+        request.POST,
+        request.FILES,
+        permitir_margen=es_admin,
+    )
+    if not form.is_valid():
+        messages.error(
+            request,
+            f'No se pudo registrar la compra rápida: {form.errors.as_text()}',
+        )
+        return redirect(
+            'gestionar_ot_admin' if es_admin else 'cierre_ot',
+            ot_id=ot.pk,
+        )
+
+    try:
+        with transaction.atomic():
+            producto = form.cleaned_data.get('producto')
+            if producto is None:
+                nombre = form.cleaned_data['nombre_producto'].strip()
+                producto = Producto.objects.filter(
+                    tipo_producto=Producto.REPUESTO,
+                    nombre__iexact=nombre,
+                ).order_by('pk').first()
+                if producto is None:
+                    categoria, _ = CategoriaProducto.objects.get_or_create(
+                        nombre='Repuestos',
+                    )
+                    producto = Producto.objects.create(
+                        nombre=nombre,
+                        tipo_producto=Producto.REPUESTO,
+                        categoria=categoria,
+                        unidad_medida='Unidad',
+                    )
+
+            registrar_compra_rapida_campo_ot(
+                orden_trabajo=ot,
+                producto=producto,
+                cantidad=form.cleaned_data['cantidad'],
+                costo_unitario=form.cleaned_data['costo_unitario'],
+                usuario=request.user,
+                proveedor=form.cleaned_data.get('proveedor'),
+                numero_factura=form.cleaned_data.get('numero_factura', ''),
+                archivo_soporte=form.cleaned_data.get('archivo_soporte'),
+                observaciones=form.cleaned_data.get('observaciones', ''),
+                aplicar_margen=form.cleaned_data.get('aplicar_margen', True),
+            )
+    except (IntegrityError, ValidationError) as exc:
+        detalle = (
+            '; '.join(exc.messages)
+            if isinstance(exc, ValidationError)
+            else 'No se pudo guardar el producto o la compra.'
+        )
+        messages.error(request, f'No se pudo registrar la compra rápida: {detalle}')
+        return redirect(
+            'gestionar_ot_admin' if es_admin else 'cierre_ot',
+            ot_id=ot.pk,
+        )
+
+    messages.success(
+        request,
+        'Compra de campo registrada y vinculada a la orden de trabajo.',
+    )
+    return redirect(
+        'gestionar_ot_admin' if es_admin else 'cierre_ot',
+        ot_id=ot.pk,
+    )
+
+
+@login_required
 def cierre_ot(request, ot_id):
     logger.info("cierre_ot called ot_id=%s method=%s", ot_id, request.method)
     alcance = obtener_alcance(request)
@@ -2893,9 +3238,16 @@ def cierre_ot(request, ot_id):
     materiales_catalogo = Material.objects.filter(
         Q(categoria='repuestos') | Q(producto_almacen__isnull=False),
     ).order_by('nombre')
-    productos_almacen = Producto.objects.select_related(
-        'material_asociado',
-    ).order_by('nombre', 'codigo')
+    productos_almacen = Producto.objects.filter(
+        tipo_producto=Producto.REPUESTO,
+        activo=True,
+    ).select_related('material_asociado').order_by('nombre', 'codigo')
+    bodegas_materiales = list(_bodegas_disponibles_para_ot(ot))
+    stock_productos_por_bodega = _stock_productos_por_bodega(
+        productos_almacen,
+        bodegas_materiales,
+    )
+    compra_rapida_form = CompraRapidaCampoOTForm()
     material_catalogo_form = MaterialForm()
     existing_proceso = _get_active_proceso_para_cierre(cierre_ot)
     operation_id = existing_proceso.operation_id if existing_proceso else ''
@@ -2930,6 +3282,9 @@ def cierre_ot(request, ot_id):
                 'ot': ot,
                 'materiales_catalogo': materiales_catalogo,
                 'productos_almacen': productos_almacen,
+                'bodegas_materiales': bodegas_materiales,
+                'stock_productos_por_bodega': stock_productos_por_bodega,
+                'compra_rapida_form': compra_rapida_form,
                 'material_catalogo_form': material_catalogo_form,
                 'read_only': read_only,
                 'operation_id': operation_id
@@ -2959,6 +3314,9 @@ def cierre_ot(request, ot_id):
                 'ot': ot,
                 'materiales_catalogo': materiales_catalogo,
                 'productos_almacen': productos_almacen,
+                'bodegas_materiales': bodegas_materiales,
+                'stock_productos_por_bodega': stock_productos_por_bodega,
+                'compra_rapida_form': compra_rapida_form,
                 'material_catalogo_form': material_catalogo_form,
                 'operation_id': operation_id
             })
@@ -3085,6 +3443,9 @@ def cierre_ot(request, ot_id):
         'ot': ot,
         'materiales_catalogo': materiales_catalogo,
         'productos_almacen': productos_almacen,
+        'bodegas_materiales': bodegas_materiales,
+        'stock_productos_por_bodega': stock_productos_por_bodega,
+        'compra_rapida_form': compra_rapida_form,
         'material_catalogo_form': material_catalogo_form,
         'read_only': read_only,
         'operation_id': operation_id

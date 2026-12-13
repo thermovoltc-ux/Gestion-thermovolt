@@ -1,0 +1,115 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load humanize static %}
+
+{% block title %}Conteo {{ conteo.consecutivo }}{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Acta {{ conteo.consecutivo }}</h1>
+            <p>{{ conteo.bodega.nombre }} · {{ conteo.motivo }}</p>
+        </div>
+        <span class="warehouse-status warehouse-status--{{ conteo.estado|lower }}">{{ conteo.get_estado_display }}</span>
+    </header>
+
+    {% if messages %}
+    <div class="warehouse-messages" aria-live="polite">
+        {% for message in messages %}
+        <p class="warehouse-message warehouse-message--{{ message.tags }}">{{ message }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if conteo.estado == "BORRADOR" %}
+    <form method="post" class="ds-card warehouse-form warehouse-count-table" data-physical-count>
+        {% csrf_token %}
+        <p>Ingresa el conteo físico. Las diferencias y su valor se actualizan al digitar cada cantidad.</p>
+        <div class="tv-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr><th>Producto / estante</th><th>Unidad</th><th>Conteo físico</th><th>Diferencia</th><th>Impacto estimado</th></tr>
+                </thead>
+                <tbody>
+                    {% for detalle in detalles %}
+                    <tr>
+                        <td data-label="Producto / estante">
+                            <strong>{{ detalle.producto.codigo }} — {{ detalle.producto.nombre }}</strong>
+                            <small>{{ detalle.producto.ubicacion_estante|default:"Sin estante" }}</small>
+                        </td>
+                        <td data-label="Unidad">{{ detalle.producto.unidad_medida }}</td>
+                        <td data-label="Conteo físico">
+                            <input type="number" inputmode="decimal" min="0" step="0.001"
+                                   name="stock_fisico_{{ detalle.pk }}"
+                                   value="{% if detalle.contado %}{{ detalle.stock_fisico }}{% endif %}"
+                                   data-count-input
+                                   data-system="{{ detalle.stock_sistema }}"
+                                   data-cost="{{ detalle.costo_unitario }}">
+                        </td>
+                        <td data-label="Diferencia">
+                            <output class="warehouse-count-difference" data-count-difference>
+                                {% if detalle.diferencia_borrador is not None %}{{ detalle.diferencia_borrador|floatformat:3 }}{% else %}—{% endif %}
+                            </output>
+                        </td>
+                        <td data-label="Impacto estimado">
+                            <output data-count-impact>
+                                {% if detalle.impacto_estimado is not None %}$ {{ detalle.impacto_estimado|floatformat:2|intcomma }}{% else %}—{% endif %}
+                            </output>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td data-label="" colspan="5" class="warehouse-empty">Este conteo no tiene productos activos.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="warehouse-form-actions">
+            <button type="submit" name="accion" value="guardar" class="ds-button ds-button--secondary">Guardar avance</button>
+            {% if puede_gestionar_catalogo %}
+            <button type="submit" name="accion" value="aplicar" class="ds-button"
+                    {% if not conteo_completo %}disabled{% endif %}>Aplicar ajuste al Kardex</button>
+            {% endif %}
+        </div>
+    </form>
+    {% else %}
+    <section class="ds-card warehouse-section">
+        <p>
+            Aplicado el {{ conteo.aplicado_en|date:"d/m/Y H:i" }}
+            por {{ conteo.aplicado_por.get_full_name|default:conteo.aplicado_por.username }}.
+            Esta acta es de solo lectura.
+        </p>
+        <div class="tv-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr><th>Producto / estante</th><th>Sistema</th><th>Físico</th><th>Diferencia</th><th>Impacto ($)</th></tr>
+                </thead>
+                <tbody>
+                    {% for detalle in detalles %}
+                    <tr>
+                        <td data-label="Producto / estante">{{ detalle.producto.codigo }} — {{ detalle.producto.nombre }} · {{ detalle.producto.ubicacion_estante|default:"Sin estante" }}</td>
+                        <td data-label="Sistema">{{ detalle.stock_sistema|floatformat:3 }}</td>
+                        <td data-label="Físico">{{ detalle.stock_fisico|floatformat:3 }}</td>
+                        <td data-label="Diferencia">{{ detalle.diferencia|floatformat:3 }}</td>
+                        <td data-label="Impacto ($)">$ {{ detalle.impacto_estimado|floatformat:2|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td data-label="" colspan="5" class="warehouse-empty">El acta no contiene productos.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+{% if conteo.estado == "BORRADOR" %}
+<script src="{% static 'js/almacen_operaciones.js' %}" defer></script>
+{% endif %}
+{% endblock %}

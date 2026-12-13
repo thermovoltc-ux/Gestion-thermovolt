@@ -1,0 +1,59 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load humanize static %}
+
+{% block title %}Recepciones de compra{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Recepciones y compras</h1>
+            <p>Facturas y remisiones ingresadas a las bodegas.</p>
+        </div>
+        <a class="ds-button" href="{% url 'almacen:crear_recepcion' %}">Nueva recepción</a>
+    </header>
+
+    <section class="ds-card">
+        <div class="tv-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr>
+                        <th>Consecutivo</th>
+                        <th>Fecha</th>
+                        <th>Proveedor</th>
+                        <th>Bodega destino</th>
+                        <th>Factura / remisión</th>
+                        <th>Total</th>
+                        <th>Registrado por</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for recepcion in recepciones %}
+                    <tr>
+                        <td data-label="Consecutivo">{{ recepcion.consecutivo }}</td>
+                        <td data-label="Fecha">{{ recepcion.fecha_compra|date:"d/m/Y" }}</td>
+                        <td data-label="Proveedor">{{ recepcion.proveedor.nombre|default:"—" }}</td>
+                        <td data-label="Bodega destino">{{ recepcion.bodega_destino.nombre }}</td>
+                        <td data-label="Factura / remisión">{{ recepcion.numero_factura|default:"—" }}</td>
+                        <td data-label="Total">$ {{ recepcion.total_compra|floatformat:0|intcomma }}</td>
+                        <td data-label="Registrado por">{{ recepcion.registrado_por.get_full_name|default:recepcion.registrado_por.username }}</td>
+                        <td data-label="Acciones" class="tv-cell-actions">
+                            <a class="ds-button ds-button--secondary ds-button--small"
+                               href="{% url 'almacen:detalle_recepcion' recepcion.pk %}">Ver detalle</a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td data-label="" colspan="8" class="warehouse-empty">No hay recepciones registradas.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

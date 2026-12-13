@@ -1,0 +1,96 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load static %}
+
+{% block title %}Nueva recepción de compra{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Nueva recepción de compra</h1>
+            <p>Registra una factura o remisión con varias líneas en una sola operación.</p>
+        </div>
+        <a class="ds-button ds-button--secondary" href="{% url 'almacen:crear_producto' %}">Crear producto</a>
+    </header>
+
+    {% if messages %}
+    <div class="warehouse-messages" aria-live="polite">
+        {% for message in messages %}
+        <p class="warehouse-message warehouse-message--{{ message.tags }}">{{ message }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" class="ds-card warehouse-form"
+          data-warehouse-lines="receipt">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="warehouse-form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <section class="warehouse-form-grid">
+            {% for field in form %}
+            <div class="warehouse-form-field{% if field.name == 'observaciones' %} warehouse-field--wide{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+                {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
+            </div>
+            {% endfor %}
+        </section>
+
+        <section class="warehouse-section">
+            <header class="warehouse-section-heading">
+                <div>
+                    <h2>Productos recibidos</h2>
+                    <p>Agrega una fila por producto; el costo promedio se actualizará al guardar.</p>
+                </div>
+                <button class="ds-button ds-button--secondary" type="button" data-add-line>Agregar producto</button>
+            </header>
+            <div class="warehouse-line-items" data-line-list></div>
+            <div class="warehouse-section-heading">
+                <span>Total de la recepción</span>
+                <strong class="warehouse-inline-total" data-grand-total>$ 0</strong>
+            </div>
+        </section>
+
+        <div class="warehouse-form-actions">
+            <button type="submit" class="ds-button">Registrar recepción</button>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_recepciones' %}">Cancelar</a>
+        </div>
+    </form>
+
+    <template data-line-template>
+        <div class="warehouse-line-item" data-line-item>
+            <div class="warehouse-form-field">
+                <label>Producto</label>
+                <select class="form-control" name="producto" required>
+                    <option value="">Selecciona un repuesto</option>
+                    {% for producto in productos %}
+                    <option value="{{ producto.pk }}">{{ producto.codigo }} — {{ producto.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="warehouse-form-field">
+                <label>Cantidad</label>
+                <input class="form-control" type="number" name="cantidad" min="0.001" step="0.001" required>
+            </div>
+            <div class="warehouse-form-field">
+                <label>Costo unitario</label>
+                <input class="form-control" type="number" name="costo_unitario" min="0" step="0.01" required>
+            </div>
+            <div class="warehouse-form-field">
+                <span class="warehouse-form-field-label">Subtotal</span>
+                <output class="warehouse-line-subtotal" data-line-subtotal>$ 0</output>
+                <button class="ds-button ds-button--secondary ds-button--small" type="button" data-remove-line>Quitar</button>
+            </div>
+        </div>
+    </template>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/almacen_operaciones.js' %}" defer></script>
+{% endblock %}

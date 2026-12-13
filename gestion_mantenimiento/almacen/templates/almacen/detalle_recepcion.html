@@ -1,0 +1,77 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load humanize static %}
+
+{% block title %}Recepción {{ recepcion.consecutivo }}{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Recepción {{ recepcion.consecutivo }}</h1>
+            <p>{{ recepcion.fecha_compra|date:"d/m/Y" }} · {{ recepcion.bodega_destino.nombre }}</p>
+        </div>
+        <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_recepciones' %}">Volver a recepciones</a>
+    </header>
+
+    <section class="warehouse-kpi-grid">
+        <article class="warehouse-kpi">
+            <span class="warehouse-kpi-label">Proveedor</span>
+            <strong>{{ recepcion.proveedor.nombre|default:"No especificado" }}</strong>
+        </article>
+        <article class="warehouse-kpi">
+            <span class="warehouse-kpi-label">Factura / remisión</span>
+            <strong>{{ recepcion.numero_factura|default:"—" }}</strong>
+        </article>
+        <article class="warehouse-kpi">
+            <span class="warehouse-kpi-label">Total recibido</span>
+            <strong class="warehouse-kpi-value">$ {{ total_compra|floatformat:0|intcomma }}</strong>
+        </article>
+        <article class="warehouse-kpi">
+            <span class="warehouse-kpi-label">Registrado por</span>
+            <strong>{{ recepcion.registrado_por.get_full_name|default:recepcion.registrado_por.username }}</strong>
+        </article>
+    </section>
+
+    {% if recepcion.archivo_soporte %}
+    <section class="ds-card">
+        <a class="warehouse-attachment" href="{{ recepcion.archivo_soporte.url }}" target="_blank" rel="noopener noreferrer">
+            Ver soporte de compra
+        </a>
+    </section>
+    {% endif %}
+
+    {% if recepcion.observaciones %}
+    <section class="ds-card"><strong>Observaciones:</strong> {{ recepcion.observaciones|linebreaksbr }}</section>
+    {% endif %}
+
+    <section class="ds-card">
+        <div class="tv-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr><th>Producto</th><th>Cantidad</th><th>Costo unitario</th><th>Subtotal</th></tr>
+                </thead>
+                <tbody>
+                    {% for detalle in detalles %}
+                    <tr>
+                        <td data-label="Producto">{{ detalle.producto.codigo }} — {{ detalle.producto.nombre }}</td>
+                        <td data-label="Cantidad">{{ detalle.cantidad|floatformat:3 }} {{ detalle.producto.unidad_medida }}</td>
+                        <td data-label="Costo unitario">$ {{ detalle.costo_unitario|floatformat:2|intcomma }}</td>
+                        <td data-label="Subtotal">$ {{ detalle.subtotal|floatformat:2|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td data-label="" colspan="4" class="warehouse-empty">La recepción no contiene líneas.</td></tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr><td data-label=""></td><td data-label=""></td><td data-label="Total">Total</td><td data-label="Total">$ {{ total_compra|floatformat:0|intcomma }}</td></tr>
+                </tfoot>
+            </table>
+        </div>
+    </section>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

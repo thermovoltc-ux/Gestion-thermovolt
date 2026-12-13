@@ -1,10 +1,11 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.utils import timezone
 from django.contrib.auth.models import User
 from django.forms import inlineformset_factory
 from decimal import Decimal
-from gestion_mantenimiento.almacen.models import Producto
+from gestion_mantenimiento.almacen.models import Bodega, Producto, Proveedor
 from .models import (
     OrdenTrabajo,
     Estado,
@@ -281,6 +282,12 @@ class MaterialOTForm(forms.ModelForm):
         empty_label='Sin descuento de inventario',
         widget=forms.Select(attrs={'class': 'form-control'}),
     )
+    bodega_origen = forms.ModelChoiceField(
+        queryset=Bodega.objects.none(),
+        required=False,
+        empty_label='Seleccionar automáticamente',
+        widget=forms.Select(attrs={'class': 'form-control'}),
+    )
     cantidad = forms.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -309,6 +316,7 @@ class MaterialOTForm(forms.ModelForm):
         fields = [
             'material',
             'producto_almacen',
+            'bodega_origen',
             'cantidad',
             'costo_real',
             'foto_factura',
@@ -327,10 +335,25 @@ class MaterialOTForm(forms.ModelForm):
             }),
         }
 
+    def __init__(self, *args, **kwargs):
+        bodegas_queryset = kwargs.pop('bodegas_queryset', None)
+        super().__init__(*args, **kwargs)
+        self.fields['bodega_origen'].queryset = (
+            bodegas_queryset
+            if bodegas_queryset is not None
+            else Bodega.objects.filter(activa=True)
+        ).order_by('tipo', 'nombre', 'codigo')
+
     def clean(self):
         cleaned_data = super().clean()
         producto = cleaned_data.get('producto_almacen')
         material = cleaned_data.get('material')
+        bodega = cleaned_data.get('bodega_origen')
+        if bodega and producto is None:
+            self.add_error(
+                'bodega_origen',
+                ValidationError('Selecciona un producto de almacén para indicar la bodega.'),
+            )
         if (
             producto
             and producto.material_asociado_id
@@ -364,6 +387,113 @@ class MaterialOTForm(forms.ModelForm):
                     f'Extensiones permitidas: {extensiones}.'
                 )
         return archivo
+
+
+class CompraRapidaCampoOTForm(forms.Form):
+    producto = forms.ModelChoiceField(
+        queryset=Producto.objects.none(),
+        required=False,
+        empty_label='Crear repuesto nuevo',
+        widget=forms.Select(attrs={'class': 'form-control'}),
+        label='Repuesto existente',
+    )
+    nombre_producto = forms.CharField(
+        required=False,
+        max_length=150,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'maxlength': 150,
+            'autocomplete': 'off',
+        }),
+        label='Nombre del repuesto nuevo',
+    )
+    cantidad = forms.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal('0.01'),
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'min': '0.01',
+            'step': '0.01',
+        }),
+    )
+    costo_unitario = forms.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal('0'),
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'min': '0',
+            'step': '0.01',
+        }),
+        label='Costo unitario real',
+    )
+    proveedor = forms.ModelChoiceField(
+        queryset=Proveedor.objects.none(),
+        required=False,
+        empty_label='Sin proveedor',
+        widget=forms.Select(attrs={'class': 'form-control'}),
+    )
+    numero_factura = forms.CharField(
+        required=False,
+        max_length=100,
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+        label='Número de factura',
+    )
+    archivo_soporte = forms.FileField(
+        required=False,
+        validators=[FileExtensionValidator(
+            allowed_extensions=('jpg', 'jpeg', 'png', 'pdf'),
+        )],
+        widget=forms.ClearableFileInput(attrs={
+            'class': 'form-control',
+            'accept': 'image/*,application/pdf',
+        }),
+        label='Foto de factura o soporte',
+    )
+    observaciones = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 3,
+            'maxlength': 5000,
+        }),
+    )
+    aplicar_margen = forms.BooleanField(
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        label='Aplicar margen estándar',
+    )
+
+    def __init__(self, *args, permitir_margen=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.permitir_margen = permitir_margen
+        self.fields['producto'].queryset = Producto.objects.filter(
+            tipo_producto=Producto.REPUESTO,
+            activo=True,
+        ).order_by('nombre', 'codigo')
+        self.fields['proveedor'].queryset = Proveedor.objects.filter(
+            activo=True,
+        ).order_by('nombre')
+
+    def clean(self):
+        cleaned_data = super().clean()
+        producto = cleaned_data.get('producto')
+        nombre_producto = (cleaned_data.get('nombre_producto') or '').strip()
+        if producto and nombre_producto:
+            self.add_error(
+                'nombre_producto',
+                'Selecciona un repuesto existente o escribe un nombre nuevo, no ambos.',
+            )
+        elif not producto and not nombre_producto:
+            self.add_error(
+                'nombre_producto',
+                'Selecciona un repuesto existente o escribe el nombre del repuesto nuevo.',
+            )
+        if not self.permitir_margen:
+            cleaned_data['aplicar_margen'] = True
+        return cleaned_data
 
 
 class ServicioOTForm(forms.Form):

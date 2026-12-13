@@ -1,0 +1,102 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load static %}
+
+{% block title %}Proveedores de almacén{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Proveedores</h1>
+            <p>Administra contactos y datos para las recepciones de compra.</p>
+        </div>
+        <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_recepciones' %}">Ver recepciones</a>
+    </header>
+
+    {% if messages %}
+    <div class="warehouse-messages" aria-live="polite">
+        {% for message in messages %}
+        <p class="warehouse-message warehouse-message--{{ message.tags }}">{{ message }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="get" class="ds-card warehouse-actions" role="search">
+        <label for="proveedor-search">Buscar proveedor</label>
+        <input id="proveedor-search" class="form-control" type="search" name="q" value="{{ busqueda }}"
+               placeholder="Nombre, NIT, contacto o ciudad">
+        <button class="ds-button" type="submit">Buscar</button>
+        <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_proveedores' %}">Limpiar</a>
+    </form>
+
+    <section class="ds-card">
+        <div class="tv-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr>
+                        <th>Proveedor</th>
+                        <th>NIT</th>
+                        <th>Contacto</th>
+                        <th>Teléfono / correo</th>
+                        <th>Ciudad</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for proveedor in proveedores %}
+                    <tr>
+                        <td data-label="Proveedor">{{ proveedor.nombre }}</td>
+                        <td data-label="NIT">{{ proveedor.nit|default:"—" }}</td>
+                        <td data-label="Contacto">{{ proveedor.contacto_nombre|default:"—" }}</td>
+                        <td data-label="Teléfono / correo">
+                            {{ proveedor.telefono|default:"—" }}<br>
+                            {{ proveedor.email|default:"" }}
+                        </td>
+                        <td data-label="Ciudad">{{ proveedor.ciudad|default:"—" }}</td>
+                        <td data-label="Estado">
+                            <span class="warehouse-status warehouse-status--{% if proveedor.activo %}activo{% else %}inactivo{% endif %}">
+                                {% if proveedor.activo %}Activo{% else %}Inactivo{% endif %}
+                            </span>
+                        </td>
+                        <td data-label="Acciones" class="tv-cell-actions">
+                            <a class="ds-button ds-button--secondary ds-button--small"
+                               href="{% url 'almacen:editar_proveedor' proveedor.pk %}">Editar</a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td data-label="" colspan="7" class="warehouse-empty">No hay proveedores que coincidan.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="ds-card warehouse-section">
+        <header class="warehouse-section-heading">
+            <div>
+                <h2>Agregar proveedor</h2>
+                <p>Los datos de contacto podrán seleccionarse en nuevas recepciones.</p>
+            </div>
+        </header>
+        <form method="post" class="warehouse-form-grid">
+            {% csrf_token %}
+            {% for field in form %}
+            <div class="warehouse-form-field{% if field.name == 'notas' %} warehouse-field--wide{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
+            </div>
+            {% endfor %}
+            <div class="warehouse-actions warehouse-field--wide">
+                <button class="ds-button" type="submit">Guardar proveedor</button>
+            </div>
+        </form>
+    </section>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

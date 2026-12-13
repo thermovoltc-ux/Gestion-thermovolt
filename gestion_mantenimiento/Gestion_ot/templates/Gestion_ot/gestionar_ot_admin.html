@@ -45,7 +45,15 @@
     .admin-ot-message:empty { display: none; }
     .admin-ot-message.error { background: #fef2f2; color: #b91c1c; }
     .admin-ot-live { color: #047857; font-weight: 700; }
+    .admin-ot-stock { display: block; min-height: 1.25rem; margin-top: 5px; color: #475569; font-size: .88rem; overflow-wrap: anywhere; }
+    .admin-ot-quick-purchase { margin-top: 14px; }
     @media (max-width: 900px) { .admin-ot-meta { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+    @media (max-width: 768px) {
+        .admin-ot-table.tv-mobile-cards { min-width: 0; }
+        .admin-ot-table-wrap { max-width: 100%; }
+        .admin-ot-add-material, .admin-service-form { grid-template-columns: minmax(0,1fr); }
+        .admin-ot-actions { flex-wrap: wrap; }
+    }
     @media (max-width: 640px) { .admin-ot-page { padding: 14px; } .admin-ot-meta { grid-template-columns: repeat(2,minmax(0,1fr)); } }
     @media (max-width: 380px) { .admin-ot-meta { grid-template-columns: 1fr; } }
 </style>
@@ -89,16 +97,16 @@
     <section class="admin-ot-card">
         <h2>Materiales y repuestos reportados</h2>
         <p class="admin-ot-muted">Puedes ajustar cantidad, costo real y precio de venta aplicado. La foto y observación originales se conservan.</p>
-        <div class="admin-ot-table-wrap">
-            <table class="admin-ot-table">
+        <div class="tv-table-scroll admin-ot-table-wrap">
+            <table class="admin-ot-table tv-mobile-cards">
                 <thead>
                     <tr><th>Material</th><th>Cantidad</th><th>Costo unitario real</th><th>Precio de venta unitario</th><th>Factura</th><th>Observaciones</th><th>Acciones</th></tr>
                 </thead>
                 <tbody>
                     {% for fila in filas_materiales %}
                         <tr>
-                            <td>{{ fila.material_ot.nombre_historico }}<br><small>{{ fila.material_ot.codigo_historico }}</small></td>
-                            <td colspan="3">
+                            <td data-label="Material">{{ fila.material_ot.nombre_historico }}<br><small>{{ fila.material_ot.codigo_historico }}</small></td>
+                            <td data-label="Cantidad, costo y precio de venta" colspan="3">
                                 <form method="post" action="{% url 'actualizar_material_ot_admin' ot.pk fila.material_ot.pk %}" class="admin-ot-material-form">
                                     {% csrf_token %}
                                     <div style="display:grid;grid-template-columns:repeat(3,minmax(110px,1fr));gap:8px;">
@@ -109,9 +117,9 @@
                                     <button type="submit" class="admin-ot-btn" style="margin-top:8px;">Guardar material</button>
                                 </form>
                             </td>
-                            <td>{% if fila.material_ot.foto_factura %}<a href="{{ fila.material_ot.foto_factura.url }}" target="_blank" rel="noopener">Ver factura</a>{% else %}—{% endif %}</td>
-                            <td>{{ fila.material_ot.observaciones|default:"—" }}</td>
-                            <td>
+                            <td data-label="Factura">{% if fila.material_ot.foto_factura %}<a href="{{ fila.material_ot.foto_factura.url }}" target="_blank" rel="noopener">Ver factura</a>{% else %}—{% endif %}</td>
+                            <td data-label="Observaciones">{{ fila.material_ot.observaciones|default:"—" }}</td>
+                            <td data-label="Acciones" class="tv-cell-actions">
                                 <form method="post" action="{% url 'eliminar_material_ot_admin' ot.pk fila.material_ot.pk %}" onsubmit="return confirm('¿Eliminar este material de la OT?');">
                                     {% csrf_token %}
                                     <button type="submit" class="admin-ot-btn admin-ot-btn-danger">Eliminar</button>
@@ -119,7 +127,7 @@
                             </td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="7" class="admin-ot-muted">No hay materiales registrados en esta OT.</td></tr>
+                        <tr><td data-label="" colspan="7" class="admin-ot-muted">No hay materiales registrados en esta OT.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -127,7 +135,8 @@
         <form method="post"
               action="{% url 'agregar_material_ot_admin' ot.pk %}"
               enctype="multipart/form-data"
-              class="admin-ot-add-material">
+              class="admin-ot-add-material"
+              data-stock-picker>
             {% csrf_token %}
             <h3 style="grid-column:1/-1;margin:0;">Agregar material (Admin)</h3>
             <div>
@@ -153,6 +162,11 @@
                 {{ material_admin_form.producto_almacen }}
                 {% if material_admin_form.producto_almacen.errors %}<div class="field-errors">{{ material_admin_form.producto_almacen.errors }}</div>{% endif %}
                 <small>Al seleccionarlo, el costo real se calcula desde el promedio ponderado del Kardex.</small>
+            </div>
+            <div class="admin-ot-stock-picker" data-stock-picker>
+                <label for="{{ material_admin_form.bodega_origen.id_for_label }}">Bodega de consumo (opcional)</label>
+                {{ material_admin_form.bodega_origen }}
+                <small class="admin-ot-stock" data-stock-output aria-live="polite">Selecciona producto y bodega para consultar existencias.</small>
             </div>
             <div>
                 <label for="{{ material_admin_form.cantidad.id_for_label }}">Cantidad</label>
@@ -181,22 +195,65 @@
             </div>
             <button type="submit" class="admin-ot-btn">➕ Agregar material (Admin)</button>
         </form>
+        {{ stock_productos_por_bodega|json_script:"stock-productos-por-bodega" }}
+        <form method="post" action="{% url 'compra_rapida_campo_ot' ot.pk %}" enctype="multipart/form-data" class="admin-ot-add-material admin-ot-quick-purchase" data-quick-purchase-form>
+            {% csrf_token %}
+            <h3 style="grid-column:1/-1;margin:0;">Compra rápida en campo (Ferretería)</h3>
+            <div>
+                {{ compra_rapida_form.producto.label_tag }}
+                {{ compra_rapida_form.producto }}
+            </div>
+            <div>
+                {{ compra_rapida_form.nombre_producto.label_tag }}
+                {{ compra_rapida_form.nombre_producto }}
+                <small>Completa solo si el repuesto aún no existe en el catálogo.</small>
+            </div>
+            <div>
+                {{ compra_rapida_form.cantidad.label_tag }}
+                {{ compra_rapida_form.cantidad }}
+            </div>
+            <div>
+                {{ compra_rapida_form.costo_unitario.label_tag }}
+                {{ compra_rapida_form.costo_unitario }}
+            </div>
+            <div>
+                {{ compra_rapida_form.proveedor.label_tag }}
+                {{ compra_rapida_form.proveedor }}
+            </div>
+            <div>
+                {{ compra_rapida_form.numero_factura.label_tag }}
+                {{ compra_rapida_form.numero_factura }}
+            </div>
+            <div>
+                {{ compra_rapida_form.archivo_soporte.label_tag }}
+                {{ compra_rapida_form.archivo_soporte }}
+            </div>
+            <div>
+                {{ compra_rapida_form.observaciones.label_tag }}
+                {{ compra_rapida_form.observaciones }}
+            </div>
+            <div class="admin-ot-margin-option">
+                {{ compra_rapida_form.aplicar_margen }}
+                {{ compra_rapida_form.aplicar_margen.label_tag }}
+            </div>
+            <button type="submit" class="admin-ot-btn">Registrar compra y consumo</button>
+        </form>
     </section>
 
     <section class="admin-ot-card admin-ot-billing">
         <h2>Facturación del servicio</h2>
         {% if servicios_ot %}
-            <div class="admin-ot-table-wrap">
-                <table class="admin-ot-table" style="min-width:600px;">
+            <div class="tv-table-scroll admin-ot-table-wrap">
+                <table class="admin-ot-table tv-mobile-cards">
                     <thead><tr><th>Servicio</th><th>Cantidad</th><th>Precio unitario</th><th>Total</th><th>Acciones</th></tr></thead>
                     <tbody>
                         {% for servicio in servicios_ot %}
                             <tr data-servicio-row="{{ servicio.pk }}">
-                                <td>{{ servicio.nombre }}</td>
-                                <td>{{ servicio.cantidad|intcomma }}</td>
-                                <td>$ {{ servicio.precio_unitario|intcomma }}</td>
-                                <td>$ {{ servicio.total|intcomma }}</td>
-                                <td>
+                                <td data-label="Servicio">{{ servicio.nombre }}</td>
+                                <td data-label="Cantidad">{{ servicio.cantidad|intcomma }}</td>
+                                <td data-label="Precio unitario">$ {{ servicio.precio_unitario|intcomma }}</td>
+                                <td data-label="Total">$ {{ servicio.total|intcomma }}</td>
+                                <td data-label="Acciones" class="tv-cell-actions">
                                     <button type="button"
                                             class="admin-ot-btn admin-ot-btn-danger btn-eliminar-servicio"
                                             data-delete-url="{% url 'eliminar_servicio_ot_admin' ot.pk servicio.pk %}"
@@ -258,6 +315,8 @@
     </section>
 </main>
 
+<script src="{% static 'js/materiales_almacen.js' %}" defer></script>
+<script src="{% static 'js/compra_rapida_campo_ot.js' %}" defer></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const root = document.querySelector('[data-ot-admin]');
@@ -456,6 +515,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     const emptyRow = document.createElement('tr');
                     const emptyCell = document.createElement('td');
                     emptyCell.colSpan = 5;
+                    emptyCell.dataset.label = '';
                     emptyCell.className = 'admin-ot-muted';
                     emptyCell.textContent = 'No hay servicios facturados en esta OT.';
                     emptyRow.appendChild(emptyCell);

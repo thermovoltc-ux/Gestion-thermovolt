@@ -1,10 +1,11 @@
 {% extends "solicitudes/indexpadre.html" %}
-{% load static %}
+{% load static humanize %}
 
 {% block title %}Herramientas individuales{% endblock %}
 
 {% block content %}
 <main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
     <header class="warehouse-header">
         <div>
             <h1>Herramientas individuales</h1>
@@ -12,10 +13,41 @@
         </div>
         <nav class="warehouse-actions" aria-label="Navegación de almacén">
             <button type="button" class="ds-button" data-open-dialog="new-tool-dialog">Agregar herramienta</button>
+            {% if puede_gestionar_herramientas %}
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:exportar_herramientas_excel' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Exportar Excel</a>
+            {% endif %}
             <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_productos' %}">Inventario</a>
             <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_movimientos' %}">Ver kardex</a>
         </nav>
     </header>
+
+    <section class="warehouse-tool-kpis" aria-label="Resumen de herramientas">
+        <article class="ds-card warehouse-tool-kpi">
+            <span>Total unidades</span>
+            <strong>{{ resumen_herramientas.total }}</strong>
+        </article>
+        <article class="ds-card warehouse-tool-kpi">
+            <span>Disponibles</span>
+            <strong>{{ resumen_herramientas.disponibles }}</strong>
+        </article>
+        <article class="ds-card warehouse-tool-kpi">
+            <span>En uso</span>
+            <strong>{{ resumen_herramientas.en_uso }}</strong>
+            <small>{{ resumen_herramientas.dotacion }} dotación · {{ resumen_herramientas.prestamos }} préstamos</small>
+        </article>
+        <article class="ds-card warehouse-tool-kpi warehouse-tool-kpi--danger">
+            <span>Préstamos vencidos</span>
+            <strong>{{ resumen_herramientas.vencidas }}</strong>
+        </article>
+        <article class="ds-card warehouse-tool-kpi">
+            <span>Reparación / mantenimiento requerido</span>
+            <strong>{{ resumen_herramientas.mantenimiento }}</strong>
+        </article>
+        <article class="ds-card warehouse-tool-kpi">
+            <span>Valor total de herramientas</span>
+            <strong>$ {{ resumen_herramientas.valor_total|floatformat:2|intcomma }} COP</strong>
+        </article>
+    </section>
 
     <div class="warehouse-messages" aria-live="polite" data-page-feedback>
         {% for message in messages %}
@@ -25,6 +57,10 @@
 
     <form method="get" class="ds-card warehouse-search-form">
         <div class="warehouse-tool-filters">
+            <div class="warehouse-form-field">
+                <label for="herramienta-busqueda">Buscar</label>
+                <input id="herramienta-busqueda" class="form-control" type="search" name="q" value="{{ filtros.q }}" placeholder="Código, nombre, serie, marca o estante">
+            </div>
             <div class="warehouse-form-field">
                 <label for="herramienta-estado">Estado</label>
                 <select id="herramienta-estado" class="form-control" name="estado">
@@ -46,15 +82,46 @@
                 <select id="herramienta-tecnico" class="form-control" name="tecnico">
                     <option value="">Todos los técnicos</option>
                     {% for tecnico in tecnicos %}
-                    <option value="{{ tecnico.pk }}" {% if tecnico_seleccionado == tecnico.pk %}selected{% endif %}>
+                    <option value="{{ tecnico.pk }}" {% if tecnico_seleccionado|stringformat:"s" == tecnico.pk|stringformat:"s" %}selected{% endif %}>
                         {{ tecnico.get_full_name|default:tecnico.username }}
                     </option>
                     {% endfor %}
                 </select>
             </div>
+            <div class="warehouse-form-field">
+                <label for="herramienta-bodega">Bodega</label>
+                <select id="herramienta-bodega" class="form-control" name="bodega">
+                    <option value="">Todas las bodegas</option>
+                    {% for bodega in bodegas %}
+                    <option value="{{ bodega.pk }}" {% if filtros.bodega|stringformat:"s" == bodega.pk|stringformat:"s" %}selected{% endif %}>{{ bodega.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="warehouse-form-field">
+                <label for="herramienta-modalidad">Modalidad</label>
+                <select id="herramienta-modalidad" class="form-control" name="modalidad">
+                    <option value="">Todas</option>
+                    {% for valor, etiqueta in modalidades %}
+                    <option value="{{ valor }}" {% if filtros.modalidad == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="warehouse-form-field">
+                <label for="herramienta-condicion">Condición</label>
+                <select id="herramienta-condicion" class="form-control" name="condicion">
+                    <option value="">Todas</option>
+                    {% for valor, etiqueta in condiciones %}
+                    <option value="{{ valor }}" {% if filtros.condicion == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <label class="warehouse-tool-overdue-filter">
+                <input type="checkbox" name="vencidas" value="1" {% if filtros.vencidas == '1' %}checked{% endif %}>
+                Solo préstamos vencidos
+            </label>
             <div class="warehouse-actions warehouse-tool-filter-actions">
                 <button type="submit" class="ds-button">Filtrar</button>
-                {% if estado_seleccionado or tecnico_seleccionado or tipo_producto_seleccionado %}
+                {% if filtros.estado or filtros.tecnico or filtros.tipo_producto or filtros.q or filtros.bodega or filtros.modalidad or filtros.condicion or filtros.vencidas %}
                 <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_herramientas' %}">Limpiar</a>
                 {% endif %}
             </div>
@@ -62,74 +129,73 @@
     </form>
 
     <section class="ds-card warehouse-table-card" aria-label="Herramientas registradas">
-        <div class="warehouse-table-scroll">
-            <table class="ds-table">
+        <div class="tv-table-scroll warehouse-table-scroll">
+            <table class="ds-table tv-mobile-cards">
                 <thead>
                     <tr>
-                        <th scope="col">Producto</th>
-                        <th scope="col">Identificador</th>
+                        <th scope="col">Herramienta + ID único</th>
+                        <th scope="col">Bodega / estante</th>
+                        <th scope="col">Modalidad</th>
+                        <th scope="col">Condición física</th>
                         <th scope="col">Estado</th>
-                        <th scope="col">Técnico</th>
-                        <th scope="col">Asignada desde</th>
-                        <th scope="col">Historial</th>
-                        <th scope="col">Acción</th>
+                        <th scope="col">Custodia actual</th>
+                        <th scope="col">Último responsable</th>
+                        <th scope="col">Acciones</th>
                     </tr>
                 </thead>
                 <tbody data-tools-table-body>
                     {% for herramienta in herramientas %}
                     <tr>
-                        <td>{{ herramienta.producto.codigo }} — {{ herramienta.producto.nombre }}</td>
-                        <td>{{ herramienta.identificador_unico }}</td>
-                        <td>{{ herramienta.get_estado_display }}</td>
-                        <td>
+                        <td data-label="Herramienta + ID único">
+                            <strong>{{ herramienta.producto.codigo }} — {{ herramienta.producto.nombre }}</strong>
+                            <span class="warehouse-tool-identifier">{{ herramienta.identificador_unico }}</span>
+                            <small>{{ herramienta.marca }}{% if herramienta.modelo %} {{ herramienta.modelo }}{% endif %}{% if herramienta.numero_serie %} · Serie {{ herramienta.numero_serie }}{% endif %}</small>
+                        </td>
+                        <td data-label="Bodega / estante">
+                            {{ herramienta.bodega.nombre }}
+                            <small>{{ herramienta.ubicacion_estante|default:"Sin estante" }}</small>
+                        </td>
+                        <td data-label="Modalidad">{{ herramienta.get_modalidad_uso_display }}</td>
+                        <td data-label="Condición física">{{ herramienta.get_condicion_fisica_display }}</td>
+                        <td data-label="Estado">{{ herramienta.get_estado_display }}</td>
+                        <td data-label="Custodia actual">
                             {% if herramienta.tecnico_asignado %}
                                 {{ herramienta.tecnico_asignado.get_full_name|default:herramienta.tecnico_asignado.username }}
+                                {% if herramienta.orden_trabajo_activa %}<small>OT {{ herramienta.orden_trabajo_activa }}</small>{% endif %}
+                                {% if herramienta.fecha_compromiso_devolucion %}
+                                <small class="{% if herramienta.prestamo_vencido %}warehouse-tool-overdue{% endif %}">
+                                    Compromiso: {{ herramienta.fecha_compromiso_devolucion|date:"d/m/Y" }}
+                                    {% if herramienta.prestamo_vencido %}<strong>VENCIDO</strong>{% endif %}
+                                </small>
+                                {% endif %}
                             {% else %}
                                 —
                             {% endif %}
                         </td>
-                        <td>
-                            {% if herramienta.fecha_asignacion %}
-                                {{ herramienta.fecha_asignacion|date:"d/m/Y H:i" }}
+                        <td data-label="Último responsable">
+                            {% if herramienta.ultimo_tecnico %}
+                                {{ herramienta.ultimo_tecnico.get_full_name|default:herramienta.ultimo_tecnico.username }}
+                                <small>{% if herramienta.fecha_ultimo_uso %}{{ herramienta.fecha_ultimo_uso|date:"d/m/Y H:i" }}{% else %}Fecha no registrada{% endif %}</small>
                             {% else %}
-                                —
+                                Sin asignaciones
                             {% endif %}
                         </td>
-                        <td>
-                            <details class="warehouse-tool-history">
-                                <summary>{{ herramienta.historial.all|length }} registro(s)</summary>
-                                <ul>
-                                    {% for registro in herramienta.historial.all %}
-                                    <li>
-                                        <strong>{{ registro.tecnico.get_full_name|default:registro.tecnico.username }}</strong>:
-                                        {{ registro.fecha_asignacion|date:"d/m/Y H:i" }}
-                                        {% if registro.fecha_devolucion %}
-                                            a {{ registro.fecha_devolucion|date:"d/m/Y H:i" }}
-                                        {% else %}
-                                            (activa)
-                                        {% endif %}
-                                        {% if registro.observaciones %}<br>{{ registro.observaciones|linebreaksbr }}{% endif %}
-                                    </li>
-                                    {% empty %}
-                                    <li>Sin asignaciones registradas.</li>
-                                    {% endfor %}
-                                </ul>
-                            </details>
-                        </td>
-                        <td class="warehouse-tool-actions">
+                        <td data-label="Acciones" class="warehouse-tool-actions tv-cell-actions">
+                            <a class="ds-button ds-button--secondary ds-button--small" href="{% url 'almacen:detalle_herramienta' herramienta.pk %}">Hoja de vida / Historial</a>
+                            {% if puede_gestionar_herramientas %}
+                            <a class="ds-button ds-button--secondary ds-button--small" href="{% url 'almacen:editar_herramienta' herramienta.pk %}">Editar</a>
+                            {% endif %}
                             {% if herramienta.asignacion_form %}
                             <details>
                                 <summary class="ds-button ds-button--small">Asignar</summary>
                                 <form method="post" action="{% url 'almacen:asignar_herramienta' herramienta.pk %}" class="warehouse-tool-action-form">
                                     {% csrf_token %}
+                                    {% for field in herramienta.asignacion_form %}
                                     <div class="warehouse-form-field">
-                                        {{ herramienta.asignacion_form.tecnico.label_tag }}
-                                        {{ herramienta.asignacion_form.tecnico }}
+                                        {{ field.label_tag }}{{ field }}
+                                        {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
                                     </div>
-                                    <div class="warehouse-form-field">
-                                        {{ herramienta.asignacion_form.observaciones.label_tag }}
-                                        {{ herramienta.asignacion_form.observaciones }}
-                                    </div>
+                                    {% endfor %}
                                     <button type="submit" class="ds-button ds-button--small">Confirmar asignación</button>
                                 </form>
                             </details>
@@ -138,10 +204,12 @@
                                 <summary class="ds-button ds-button--secondary ds-button--small">Devolver</summary>
                                 <form method="post" action="{% url 'almacen:devolver_herramienta' herramienta.pk %}" class="warehouse-tool-action-form">
                                     {% csrf_token %}
+                                    {% for field in herramienta.devolucion_form %}
                                     <div class="warehouse-form-field">
-                                        {{ herramienta.devolucion_form.observaciones.label_tag }}
-                                        {{ herramienta.devolucion_form.observaciones }}
+                                        {{ field.label_tag }}{{ field }}
+                                        {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
                                     </div>
+                                    {% endfor %}
                                     <button type="submit" class="ds-button ds-button--small">Confirmar devolución</button>
                                 </form>
                             </details>
@@ -152,7 +220,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="7" class="warehouse-empty">No hay herramientas que coincidan con los filtros.</td>
+                        <td data-label="" colspan="8" class="warehouse-empty">No hay herramientas que coincidan con los filtros.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -182,9 +250,9 @@
                 </div>
                 <button type="button" class="warehouse-dialog-close" data-close-dialog aria-label="Cerrar">×</button>
             </header>
-            <div class="warehouse-dialog-body warehouse-dialog-body--tool">
+            <div class="warehouse-dialog-body warehouse-dialog-body--tool warehouse-tool-create-grid">
                 <div class="warehouse-ajax-feedback" role="status" aria-live="polite" data-form-feedback></div>
-                <div class="warehouse-form-field">
+                <div class="warehouse-form-field warehouse-tool-product-field">
                     <label for="tool-product-search">Producto</label>
                     <div class="warehouse-tool-product-search">
                         <div class="warehouse-search-input">
@@ -213,16 +281,14 @@
                     </datalist>
                     {% for error in herramienta_form.producto.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
                 </div>
+                {% for field in herramienta_form %}
+                {% if field.name != 'producto' %}
                 <div class="warehouse-form-field">
-                    <label for="{{ herramienta_form.identificador_unico.id_for_label }}">{{ herramienta_form.identificador_unico.label }}</label>
-                    {{ herramienta_form.identificador_unico }}
-                    {% for error in herramienta_form.identificador_unico.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
+                    {{ field.label_tag }}{{ field }}
+                    {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
                 </div>
-                <div class="warehouse-form-field">
-                    <label for="{{ herramienta_form.observaciones.id_for_label }}">{{ herramienta_form.observaciones.label }}</label>
-                    {{ herramienta_form.observaciones }}
-                    {% for error in herramienta_form.observaciones.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
-                </div>
+                {% endif %}
+                {% endfor %}
             </div>
             <footer class="warehouse-form-actions">
                 <button type="button" class="ds-button ds-button--secondary" data-close-dialog>Cancelar</button>

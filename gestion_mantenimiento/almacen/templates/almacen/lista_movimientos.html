@@ -5,57 +5,105 @@
 
 {% block content %}
 <main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
     <header class="warehouse-header">
         <div>
             <h1>Kardex de inventario</h1>
             {% if producto_filtrado %}
                 <p>Movimientos de {{ producto_filtrado.codigo }} — {{ producto_filtrado.nombre }}</p>
             {% else %}
-                <p>Historial cronológico de entradas, salidas y ajustes.</p>
+                <p>Historial trazable de entradas, salidas, traslados y ajustes.</p>
             {% endif %}
         </div>
         <nav class="warehouse-actions" aria-label="Acciones de inventario">
             <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_productos' %}">Inventario</a>
-            <a class="ds-button" href="{% url 'almacen:registrar_entrada' %}">Registrar entrada</a>
-            <a class="ds-button ds-button--secondary" href="{% url 'almacen:registrar_salida' %}">Registrar salida</a>
+            {% if puede_gestionar_catalogo %}
+            <a class="ds-button" href="{% url 'almacen:registrar_entrada' %}">Entrada manual</a>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:registrar_salida' %}">Salida manual</a>
+            {% endif %}
         </nav>
     </header>
 
+    <form method="get" class="ds-card warehouse-filters">
+        {% if producto_filtrado %}
+        <input type="hidden" name="producto" value="{{ producto_filtrado.pk }}">
+        {% endif %}
+        <div class="warehouse-form-field">
+            <label for="kardex-bodega">Bodega</label>
+            <select id="kardex-bodega" class="form-control" name="bodega">
+                <option value="">Todas las visibles</option>
+                {% for bodega in bodegas %}
+                <option value="{{ bodega.pk }}" {% if bodega_seleccionada == bodega.pk %}selected{% endif %}>{{ bodega.nombre }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="warehouse-form-field">
+            <label for="kardex-tipo">Tipo</label>
+            <select id="kardex-tipo" class="form-control" name="tipo">
+                <option value="">Todos</option>
+                {% for valor, etiqueta in tipos_movimiento %}
+                <option value="{{ valor }}" {% if tipo_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="warehouse-form-field">
+            <label for="kardex-origen">Origen</label>
+            <select id="kardex-origen" class="form-control" name="origen">
+                <option value="">Todos</option>
+                {% for valor, etiqueta in origenes_movimiento %}
+                <option value="{{ valor }}" {% if origen_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="warehouse-actions">
+            <button type="submit" class="ds-button">Filtrar</button>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_movimientos' %}{% if producto_filtrado %}?producto={{ producto_filtrado.pk }}{% endif %}">Limpiar filtros</a>
+        </div>
+    </form>
+
     <section class="ds-card warehouse-table-card" aria-label="Movimientos de inventario">
-        <div class="warehouse-table-scroll">
-            <table class="ds-table">
+        <div class="tv-table-scroll warehouse-table-scroll">
+            <table class="ds-table tv-mobile-cards">
                 <thead>
                     <tr>
                         <th scope="col">Fecha</th>
                         <th scope="col">Producto</th>
+                        <th scope="col">Bodega</th>
                         <th scope="col">Tipo</th>
-                        <th scope="col">Cantidad</th>
+                        <th scope="col">Origen</th>
+                        <th scope="col">Documento / OT</th>
                         <th scope="col">Usuario</th>
-                        <th scope="col">Referencia</th>
+                        <th scope="col">Cantidad</th>
+                        <th scope="col">Costo unitario</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for movimiento in movimientos %}
                     <tr>
-                        <td>{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
-                        <td>
+                        <td data-label="Fecha">{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
+                        <td data-label="Producto">
                             <a href="{% url 'almacen:lista_movimientos' %}?producto={{ movimiento.producto_id }}">
                                 {{ movimiento.producto.codigo }} — {{ movimiento.producto.nombre }}
                             </a>
                         </td>
-                        <td>
-                            <span class="warehouse-type warehouse-type--{{ movimiento.tipo|lower }}">
-                                {{ movimiento.get_tipo_display }}
-                            </span>
+                        <td data-label="Bodega">{{ movimiento.bodega.nombre }}</td>
+                        <td data-label="Tipo">
+                            <span class="warehouse-type warehouse-type--{{ movimiento.tipo|lower }}">{{ movimiento.get_tipo_display }}</span>
                         </td>
-                        <td>{{ movimiento.cantidad|floatformat:3 }} {{ movimiento.producto.unidad_medida }}</td>
-                        <td>{{ movimiento.usuario.get_full_name|default:movimiento.usuario.username }}</td>
-                        <td>{{ movimiento.documento_referencia|default:"—" }}</td>
+                        <td data-label="Origen">{{ movimiento.get_origen_operacion_display }}</td>
+                        <td data-label="Documento / OT">
+                            {% if movimiento.orden_trabajo_id %}
+                                OT-{{ movimiento.orden_trabajo_id }}
+                            {% else %}
+                                {{ movimiento.documento_referencia|default:"—" }}
+                            {% endif %}
+                        </td>
+                        <td data-label="Usuario">{{ movimiento.usuario.get_full_name|default:movimiento.usuario.username }}</td>
+                        <td data-label="Cantidad">{{ movimiento.cantidad|floatformat:3 }} {{ movimiento.producto.unidad_medida }}</td>
+                        <td data-label="Costo unitario">$ {{ movimiento.costo_unitario|floatformat:2 }}</td>
                     </tr>
                     {% empty %}
-                    <tr>
-                        <td colspan="6" class="warehouse-empty">No hay movimientos registrados.</td>
-                    </tr>
+                    <tr><td data-label="" colspan="9" class="warehouse-empty">No hay movimientos que coincidan con los filtros.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

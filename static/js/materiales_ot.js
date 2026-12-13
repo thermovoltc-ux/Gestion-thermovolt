@@ -11,6 +11,15 @@ document.addEventListener('DOMContentLoaded', function () {
     const tableBody = document.getElementById('lista-materiales');
     const costInput = document.getElementById('input-costo-real');
     const warehouseProductInput = document.getElementById('producto-almacen-material');
+    const warehouseInput = document.getElementById('bodega-origen-material');
+    const stockOutput = document.getElementById('stock-disponible-material');
+    const stockDataElement = document.getElementById('stock-productos-por-bodega');
+    const stockByProductAndWarehouse = stockDataElement
+        ? JSON.parse(stockDataElement.textContent)
+        : {};
+    const catalogPanel = addModal.querySelector('[data-materials-panel="catalog"]');
+    const purchaseForm = addModal.querySelector('[data-quick-purchase-form]');
+    const modeButtons = Array.from(addModal.querySelectorAll('[data-materials-mode]'));
     const quantityInput = document.getElementById('input-cantidad');
     const photoInput = document.getElementById('input-foto-factura');
     const observationInput = document.getElementById('input-observaciones-material');
@@ -42,6 +51,43 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function hideModal(modal) {
         modal.hidden = true;
+    }
+
+    function setMaterialsMode(mode) {
+        catalogPanel.hidden = mode !== 'catalog';
+        purchaseForm.hidden = mode !== 'purchase';
+        modeButtons.forEach(function (button) {
+            const active = button.dataset.materialsMode === mode;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+    }
+
+    function updateAvailableStock() {
+        if (!stockOutput) return;
+        const productId = warehouseProductInput.value;
+        const productStocks = stockByProductAndWarehouse[productId] || {};
+        const selectedWarehouse = warehouseInput.selectedOptions[0];
+        if (!productId) {
+            stockOutput.textContent = 'Selecciona un producto para consultar existencias.';
+            return;
+        }
+        if (warehouseInput.value) {
+            const stock = productStocks[warehouseInput.value] || '0';
+            stockOutput.textContent = `Disponible en ${selectedWarehouse.textContent.trim()}: ${numberFormat.format(Number(stock))}.`;
+            return;
+        }
+        const toolbag = Array.from(warehouseInput.options).find(
+            option => option.dataset.bodegaTipo === 'MALETIN_TECNICO'
+        );
+        const principal = Array.from(warehouseInput.options).find(
+            option => option.dataset.bodegaTipo === 'PRINCIPAL'
+        );
+        const bagStock = toolbag ? productStocks[toolbag.value] || '0' : null;
+        const principalStock = principal ? productStocks[principal.value] || '0' : '0';
+        stockOutput.textContent = toolbag
+            ? `Maletín asignado: ${numberFormat.format(Number(bagStock))}; Bodega Principal: ${numberFormat.format(Number(principalStock))}. Se aplicará la selección automática al guardar.`
+            : `Bodega Principal: ${numberFormat.format(Number(principalStock))}.`;
     }
 
     function displayErrors(target, payload) {
@@ -86,6 +132,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const costCell = document.createElement('td');
         const invoiceCell = document.createElement('td');
         const observationCell = document.createElement('td');
+        nameCell.dataset.label = 'Material';
+        quantityCell.dataset.label = 'Cantidad';
+        costCell.dataset.label = 'Costo unitario real';
+        invoiceCell.dataset.label = 'Factura';
+        observationCell.dataset.label = 'Observaciones';
         nameCell.textContent = material.material;
         if (material.producto_almacen) {
             const warehouseProduct = document.createElement('small');
@@ -118,9 +169,14 @@ document.addEventListener('DOMContentLoaded', function () {
             || (pageContainer && pageContainer.dataset.materialAddUrl);
         const createEndpoint = trigger.dataset.materialCreateUrl
             || (pageContainer && pageContainer.dataset.materialCreateUrl);
+        const purchaseEndpoint = trigger.dataset.materialPurchaseUrl
+            || (pageContainer && pageContainer.dataset.materialPurchaseUrl);
         addModal.dataset.materialAddUrl = endpoint || '';
         addModal.dataset.materialCreateUrl = createEndpoint || '';
+        purchaseForm.action = purchaseEndpoint || '#';
         addError.textContent = '';
+        setMaterialsMode('catalog');
+        updateAvailableStock();
         showModal(addModal);
         searchInput.focus();
     }
@@ -135,6 +191,15 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('btn-cancelar-material').addEventListener('click', function () {
         hideModal(addModal);
     });
+    modeButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            setMaterialsMode(button.dataset.materialsMode);
+        });
+    });
+    addModal.querySelector('[data-cancel-material-purchase]')
+        .addEventListener('click', function () {
+            hideModal(addModal);
+        });
 
     function findMaterialOption(name) {
         const normalizedName = normalizeSearchText(name.trim());
@@ -174,6 +239,7 @@ document.addEventListener('DOMContentLoaded', function () {
         costInput.disabled = Boolean(warehouseProductInput.value);
         costInput.value = '';
         if (!linkedMaterialId) {
+            updateAvailableStock();
             return;
         }
 
@@ -188,7 +254,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         searchInput.value = linkedMaterial.value;
         updateMaterialSuggestions();
+        updateAvailableStock();
     });
+    warehouseInput.addEventListener('change', updateAvailableStock);
 
     addButton.addEventListener('click', async function () {
         if (requestInProgress) {
@@ -279,6 +347,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const formData = new FormData();
             formData.append('material', materialId);
             formData.append('producto_almacen', warehouseProductInput.value);
+            formData.append('bodega_origen', warehouseInput.value);
             formData.append('cantidad', quantityInput.value);
             formData.append('costo_real', costInput.value);
             formData.append('observaciones', observationInput.value);
@@ -303,6 +372,8 @@ document.addEventListener('DOMContentLoaded', function () {
             costInput.value = '';
             costInput.disabled = false;
             warehouseProductInput.value = '';
+            warehouseInput.value = '';
+            updateAvailableStock();
             photoInput.value = '';
             observationInput.value = '';
             searchInput.value = '';

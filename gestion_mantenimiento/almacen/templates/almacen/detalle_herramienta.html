@@ -1,0 +1,117 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load static %}
+
+{% block title %}Hoja de vida de herramienta{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Hoja de vida de herramienta</h1>
+            <p>{{ herramienta.producto.codigo }} — {{ herramienta.producto.nombre }} · {{ herramienta.identificador_unico }}</p>
+        </div>
+        <nav class="warehouse-actions" aria-label="Acciones de herramienta">
+            {% if puede_gestionar_herramientas %}
+            <a class="ds-button" href="{% url 'almacen:editar_herramienta' herramienta.pk %}">Editar ficha</a>
+            {% endif %}
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_herramientas' %}">Volver a herramientas</a>
+        </nav>
+    </header>
+
+    <section class="warehouse-tool-facts" aria-label="Ficha técnica">
+        <article class="ds-card"><span>Estado</span><strong>{{ herramienta.get_estado_display }}</strong></article>
+        <article class="ds-card"><span>Marca / modelo</span><strong>{{ herramienta.marca|default:"—" }}{% if herramienta.modelo %} / {{ herramienta.modelo }}{% endif %}</strong></article>
+        <article class="ds-card"><span>Número de serie</span><strong>{{ herramienta.numero_serie|default:"—" }}</strong></article>
+        <article class="ds-card"><span>Bodega / estante</span><strong>{{ herramienta.bodega.nombre }} / {{ herramienta.ubicacion_estante|default:"—" }}</strong></article>
+        <article class="ds-card"><span>Modalidad</span><strong>{{ herramienta.get_modalidad_uso_display }}</strong></article>
+        <article class="ds-card"><span>Condición física</span><strong>{{ herramienta.get_condicion_fisica_display }}</strong></article>
+        <article class="ds-card"><span>Costo de adquisición</span><strong>$ {{ herramienta.costo_adquisicion|floatformat:2 }}</strong></article>
+        <article class="ds-card"><span>Fecha de compra</span><strong>{{ herramienta.fecha_compra|date:"d/m/Y"|default:"—" }}</strong></article>
+        <article class="ds-card">
+            <span>Custodia actual</span>
+            <strong>
+                {% if herramienta.tecnico_asignado %}
+                    {{ herramienta.tecnico_asignado.get_full_name|default:herramienta.tecnico_asignado.username }}
+                {% else %}Sin asignación activa{% endif %}
+            </strong>
+            {% if herramienta.orden_trabajo_activa %}<small>OT {{ herramienta.orden_trabajo_activa }}</small>{% endif %}
+            {% if herramienta.fecha_compromiso_devolucion %}<small>Compromiso: {{ herramienta.fecha_compromiso_devolucion|date:"d/m/Y" }}</small>{% endif %}
+        </article>
+        <article class="ds-card">
+            <span>Último responsable</span>
+            <strong>{% if herramienta.ultimo_tecnico %}{{ herramienta.ultimo_tecnico.get_full_name|default:herramienta.ultimo_tecnico.username }}{% else %}Sin asignaciones{% endif %}</strong>
+            <small>{% if herramienta.fecha_ultimo_uso %}{{ herramienta.fecha_ultimo_uso|date:"d/m/Y H:i" }}{% else %}Fecha no registrada{% endif %}</small>
+        </article>
+        {% if herramienta.observaciones %}
+        <article class="ds-card warehouse-tool-fact-wide"><span>Observaciones</span><p>{{ herramienta.observaciones|linebreaksbr }}</p></article>
+        {% endif %}
+    </section>
+
+    {% if puede_gestionar_herramientas and herramienta.estado != 'ASIGNADA' %}
+    <section class="ds-card warehouse-tool-maintenance">
+        <h2>Cambiar estado de mantenimiento</h2>
+        <form method="post" action="{% url 'almacen:cambiar_estado_herramienta' herramienta.pk %}" class="warehouse-form">
+            {% csrf_token %}
+            <div class="warehouse-form-grid">
+                {% for field in estado_form %}
+                <div class="warehouse-form-field">
+                    {{ field.label_tag }}{{ field }}
+                    {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+            <button type="submit" class="ds-button">Actualizar estado</button>
+        </form>
+    </section>
+    {% endif %}
+
+    <section class="ds-card warehouse-table-card">
+        <header class="warehouse-section-header">
+            <div><h2>Historial cronológico</h2><p>Entregas, compromisos, devoluciones y responsables.</p></div>
+        </header>
+        <div class="tv-table-scroll warehouse-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr>
+                        <th scope="col">Técnico</th>
+                        <th scope="col">Modalidad</th>
+                        <th scope="col">OT</th>
+                        <th scope="col">Fecha entrega</th>
+                        <th scope="col">Compromiso</th>
+                        <th scope="col">Devolución</th>
+                        <th scope="col">Condición entrega</th>
+                        <th scope="col">Condición devolución</th>
+                        <th scope="col">Entregado por</th>
+                        <th scope="col">Recibido por</th>
+                        <th scope="col">Observaciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for registro in historial %}
+                    <tr>
+                        <td data-label="Técnico">{{ registro.tecnico.get_full_name|default:registro.tecnico.username }}</td>
+                        <td data-label="Modalidad">{{ registro.modalidad_label }}</td>
+                        <td data-label="OT">{% if registro.orden_trabajo %}{{ registro.orden_trabajo }}{% else %}—{% endif %}</td>
+                        <td data-label="Fecha entrega">{{ registro.fecha_asignacion|date:"d/m/Y H:i" }}</td>
+                        <td data-label="Compromiso">{{ registro.fecha_compromiso_devolucion|date:"d/m/Y"|default:"—" }}</td>
+                        <td data-label="Devolución">{{ registro.fecha_devolucion|date:"d/m/Y H:i"|default:"—" }}</td>
+                        <td data-label="Condición entrega">{{ registro.condicion_entrega_label|default:"—" }}</td>
+                        <td data-label="Condición devolución">{{ registro.condicion_devolucion_label|default:"—" }}</td>
+                        <td data-label="Entregado por">{% if registro.entregado_por %}{{ registro.entregado_por.get_full_name|default:registro.entregado_por.username }}{% else %}—{% endif %}</td>
+                        <td data-label="Recibido por">{% if registro.recibido_por %}{{ registro.recibido_por.get_full_name|default:registro.recibido_por.username }}{% else %}—{% endif %}</td>
+                        <td data-label="Observaciones">{{ registro.observaciones|default:"—"|linebreaksbr }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="11" data-label="" class="warehouse-empty">No hay asignaciones registradas para esta herramienta.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

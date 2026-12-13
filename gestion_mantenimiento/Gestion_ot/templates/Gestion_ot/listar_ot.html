@@ -30,7 +30,8 @@
     {% endif %}
 
     <div id="table-view" class="list-container table-card ds-card ds-fade-in">
-        <table class="assigned-ot-table ds-table">
+        <div class="tv-table-scroll">
+        <table class="assigned-ot-table ds-table tv-mobile-cards">
             <thead>
                 <tr>
                     <th>Número de OT</th>
@@ -47,12 +48,13 @@
                     <td data-label="Técnico">{{ ot.tecnico_display }}</td>
                     <td data-label="Fecha de actividad">{{ ot.fecha_actividad|date:'d/m/Y' }}</td>
                     <td data-label="Estado">{{ ot.estado }}</td>
-                    <td data-label="Acciones">
+                    <td data-label="Acciones" class="tv-cell-actions">
                         {% if puede_cargar_materiales and ot.estado.nombre == 'en proceso' and ot.tecnico_asignado == request.user.username %}
                         <button type="button"
                             class="action-link btn-abrir-modal-material ds-button ds-button--small"
                             data-material-add-url="{% url 'agregar_material_rapido_ot' ot.id %}"
                             data-material-create-url="{% url 'crear_material_rapido_ajax' ot.id %}"
+                            data-material-purchase-url="{% url 'compra_rapida_campo_ot' ot.id %}"
                             data-material-count="{{ ot.materiales_count }}"
                             title="Cargar materiales sin abrir el cierre">
                             ➕ Materiales ({{ ot.materiales_count }})
@@ -75,11 +77,12 @@
                 {% endfor %}
                 {% if not ots %}
                 <tr>
-                    <td colspan="5" class="empty-row">No hay órdenes de trabajo asignadas.</td>
+                    <td data-label="" colspan="5" class="empty-row">No hay órdenes de trabajo asignadas.</td>
                 </tr>
                 {% endif %}
             </tbody>
         </table>
+        </div>
     </div>
 
     <div id="calendar-view" class="calendar-panel" style="display: none;">
@@ -121,5 +124,6 @@
 <script src="{% static 'js/listar_ot_page.js' %}"></script>
 {% if puede_cargar_materiales %}
 <script src="{% static 'js/materiales_ot.js' %}"></script>
+<script src="{% static 'js/compra_rapida_campo_ot.js' %}" defer></script>
 {% endif %}
 {% endblock %}

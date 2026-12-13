@@ -1,0 +1,38 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load static %}
+
+{% block title %}Editar herramienta{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Editar herramienta</h1>
+            <p>{{ herramienta.producto.codigo }} — {{ herramienta.producto.nombre }} · {{ herramienta.identificador_unico }}</p>
+        </div>
+        <a class="ds-button ds-button--secondary" href="{% url 'almacen:detalle_herramienta' herramienta.pk %}">Volver a la hoja de vida</a>
+    </header>
+
+    <form method="post" class="ds-card warehouse-form warehouse-tool-edit-form">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="warehouse-field-error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="warehouse-form-grid">
+            {% for field in form %}
+            <div class="warehouse-form-field{% if field.name == 'observaciones' %} warehouse-field--wide{% endif %}">
+                {{ field.label_tag }}{{ field }}
+                {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+        <div class="warehouse-form-actions">
+            <button type="submit" class="ds-button">Guardar cambios</button>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:detalle_herramienta' herramienta.pk %}">Cancelar</a>
+        </div>
+    </form>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

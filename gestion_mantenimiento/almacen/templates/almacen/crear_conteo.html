@@ -1,0 +1,38 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load static %}
+
+{% block title %}Iniciar conteo físico{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Iniciar conteo ciego</h1>
+            <p>Se precargarán las referencias activas de repuestos de la bodega elegida, sin mostrar existencias de sistema durante el conteo.</p>
+        </div>
+    </header>
+
+    <form method="post" class="ds-card warehouse-form">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="warehouse-form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="warehouse-form-grid">
+            {% for field in form %}
+            <div class="warehouse-form-field{% if field.name == 'observaciones' %} warehouse-field--wide{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+        <div class="warehouse-form-actions">
+            <button type="submit" class="ds-button">Crear borrador de conteo</button>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_conteos' %}">Cancelar</a>
+        </div>
+    </form>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

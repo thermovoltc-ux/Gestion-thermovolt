@@ -1,14 +1,15 @@
 {% extends "solicitudes/indexpadre.html" %}
 {% load static %}
 
-{% block title %}Editar producto{% endblock %}
+{% block title %}{{ titulo }}{% endblock %}
 
 {% block content %}
 <main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
     <header class="warehouse-header">
         <div>
-            <h1>Editar producto</h1>
-            <p>Actualiza el catálogo físico y, si está vinculado, los precios del material.</p>
+            <h1>{{ titulo }}</h1>
+            <p>Administra los datos del repuesto y su asociación con el catálogo de facturación.</p>
         </div>
         <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_productos' %}">Volver al inventario</a>
     </header>
@@ -25,9 +26,9 @@
                 <div class="cierre-ot-alert cierre-ot-alert-error">{{ form.non_field_errors }}</div>
             {% endif %}
 
-            <div class="warehouse-product-form-grid">
+            <div class="warehouse-product-form-grid warehouse-form-grid">
                 {% for field in form %}
-                    <div class="warehouse-form-field">
+                    <div class="warehouse-form-field{% if field.name == 'notas_tecnicas' %} warehouse-field--wide{% endif %}">
                         <label for="{{ field.id_for_label }}">{{ field.label }}</label>
                         {{ field }}
                         {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
@@ -40,7 +41,7 @@
                 Los cambios de nombre del material no alteran las descripciones guardadas en OTs anteriores.
             </p>
             <div class="warehouse-actions">
-                <button type="submit" class="ds-button">Guardar cambios</button>
+                <button type="submit" class="ds-button">{{ texto_boton }}</button>
                 <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_productos' %}">Cancelar</a>
             </div>
         </form>

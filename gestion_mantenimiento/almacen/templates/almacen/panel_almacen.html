@@ -1,0 +1,172 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load humanize static %}
+
+{% block title %}Centro de Control de Almacén{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Centro de Control</h1>
+            <p>Inventario de repuestos, valoración y alertas operativas.</p>
+        </div>
+        {% if puede_gestionar_catalogo %}
+        <nav class="warehouse-actions" aria-label="Acciones rápidas">
+            <a class="ds-button" href="{% url 'almacen:crear_recepcion' %}">Registrar compra</a>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:crear_transferencia' %}">Transferir stock</a>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:crear_conteo' %}">Iniciar conteo</a>
+        </nav>
+        {% endif %}
+    </header>
+
+    {% if messages %}
+    <div class="warehouse-messages" aria-live="polite">
+        {% for message in messages %}
+        <p class="warehouse-message warehouse-message--{{ message.tags }}">{{ message }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <section class="warehouse-kpi-grid" aria-label="Resumen de inventario">
+        <article class="warehouse-kpi">
+            <span class="warehouse-kpi-label">Valor total de repuestos</span>
+            <strong class="warehouse-kpi-value">$ {{ valor_total|floatformat:0|intcomma }}</strong>
+            <span class="warehouse-kpi-note">COP · costo promedio ponderado</span>
+        </article>
+        <article class="warehouse-kpi">
+            <span class="warehouse-kpi-label">Bodega principal</span>
+            <strong class="warehouse-kpi-value">$ {{ valor_principal|floatformat:0|intcomma }}</strong>
+            <span class="warehouse-kpi-note">Valor de existencias en la principal</span>
+        </article>
+        <article class="warehouse-kpi">
+            <span class="warehouse-kpi-label">Maletines técnicos</span>
+            <strong class="warehouse-kpi-value">$ {{ valor_maletines|floatformat:0|intcomma }}</strong>
+            <span class="warehouse-kpi-note">Valor en maletines activos</span>
+        </article>
+        <article class="warehouse-kpi">
+            <span class="warehouse-kpi-label">Referencias activas</span>
+            <strong class="warehouse-kpi-value">{{ referencias_activas }}</strong>
+            <span class="warehouse-kpi-note">
+                {{ referencias_criticas }} críticas · {{ referencias_agotadas }} agotadas
+            </span>
+        </article>
+    </section>
+
+    <div class="warehouse-panel-grid">
+        <section class="ds-card warehouse-section">
+            <header class="warehouse-section-heading">
+                <div>
+                    <h2>Bodegas y maletines</h2>
+                    <p>Ubicaciones activas y referencias con saldo positivo.</p>
+                </div>
+                <a class="ds-button ds-button--secondary ds-button--small" href="{% url 'almacen:lista_bodegas' %}">Ver todas</a>
+            </header>
+            {% for bodega in bodegas %}
+            <article class="warehouse-kpi">
+                <span class="warehouse-kpi-label">{{ bodega.get_tipo_display }}</span>
+                <strong>{{ bodega.nombre }}</strong>
+                <span class="warehouse-kpi-note">
+                    {% if bodega.responsable %}
+                        Responsable: {{ bodega.responsable.get_full_name|default:bodega.responsable.username }} ·
+                    {% endif %}
+                    {{ bodega.items_con_saldo }} referencias con saldo
+                </span>
+                {% if bodega.tipo == "MALETIN_TECNICO" and puede_gestionar_catalogo %}
+                <a class="ds-button ds-button--secondary ds-button--small"
+                   href="{% url 'almacen:crear_transferencia' %}?destino={{ bodega.pk }}">Abastecer maletín</a>
+                {% endif %}
+            </article>
+            {% empty %}
+            <p>No hay bodegas activas.</p>
+            {% endfor %}
+        </section>
+
+        <section class="ds-card warehouse-section">
+            <header class="warehouse-section-heading">
+                <div>
+                    <h2>Alertas de reposición</h2>
+                    <p>Referencias con stock positivo igual o inferior al mínimo.</p>
+                </div>
+                <a class="ds-button ds-button--secondary ds-button--small"
+                   href="{% url 'almacen:lista_productos' %}?estado_stock=bajo">Ver inventario</a>
+            </header>
+            <div class="tv-table-scroll">
+                <table class="ds-table tv-mobile-cards">
+                    <thead>
+                        <tr>
+                            <th>Producto</th>
+                            <th>Estante</th>
+                            <th>Stock</th>
+                            <th>Mínimo</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for producto in productos_criticos %}
+                        <tr>
+                            <td data-label="Producto">{{ producto.codigo }} — {{ producto.nombre }}</td>
+                            <td data-label="Estante">{{ producto.ubicacion_estante|default:"—" }}</td>
+                            <td data-label="Stock">{{ producto.stock_total|floatformat:3 }} {{ producto.unidad_medida }}</td>
+                            <td data-label="Mínimo">{{ producto.stock_minimo|floatformat:3 }}</td>
+                            <td data-label="Acción" class="tv-cell-actions">
+                                {% if puede_gestionar_catalogo %}
+                                <a class="ds-button ds-button--small" href="{% url 'almacen:crear_recepcion' %}">Nueva recepción</a>
+                                {% else %}
+                                <a class="ds-button ds-button--secondary ds-button--small"
+                                   href="{% url 'almacen:lista_productos' %}?q={{ producto.codigo|urlencode }}">Ver</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td data-label="" colspan="5" class="warehouse-empty">No hay referencias bajo mínimo.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <section class="ds-card warehouse-section">
+        <header class="warehouse-section-heading">
+            <div>
+                <h2>Últimos movimientos</h2>
+                <p>Actividad reciente en el Kardex.</p>
+            </div>
+            <a class="ds-button ds-button--secondary ds-button--small" href="{% url 'almacen:lista_movimientos' %}">Abrir Kardex</a>
+        </header>
+        <div class="tv-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Producto</th>
+                        <th>Bodega</th>
+                        <th>Tipo</th>
+                        <th>Origen</th>
+                        <th>Cantidad</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for movimiento in ultimos_movimientos %}
+                    <tr>
+                        <td data-label="Fecha">{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
+                        <td data-label="Producto">{{ movimiento.producto.codigo }} — {{ movimiento.producto.nombre }}</td>
+                        <td data-label="Bodega">{{ movimiento.bodega.nombre }}</td>
+                        <td data-label="Tipo">{{ movimiento.get_tipo_display }}</td>
+                        <td data-label="Origen">{{ movimiento.get_origen_operacion_display }}</td>
+                        <td data-label="Cantidad">{{ movimiento.cantidad|floatformat:3 }} {{ movimiento.producto.unidad_medida }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td data-label="" colspan="6" class="warehouse-empty">Aún no hay movimientos registrados.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

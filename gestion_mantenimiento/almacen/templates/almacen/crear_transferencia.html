@@ -1,0 +1,89 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load static %}
+
+{% block title %}Nueva transferencia{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Nueva transferencia</h1>
+            <p>Selecciona origen, destino y cantidades. El stock se valida nuevamente al guardar.</p>
+        </div>
+        <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_bodegas' %}">Ver bodegas</a>
+    </header>
+
+    {% if messages %}
+    <div class="warehouse-messages" aria-live="polite">
+        {% for message in messages %}
+        <p class="warehouse-message warehouse-message--{{ message.tags }}">{{ message }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" class="ds-card warehouse-form"
+          data-warehouse-lines="transfer"
+          data-transfer-catalog-id="warehouse-transfer-products">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="warehouse-form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="warehouse-form-grid">
+            {% for field in form %}
+            <div class="warehouse-form-field{% if field.name == 'observaciones' %} warehouse-field--wide{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <section class="warehouse-section">
+            <header class="warehouse-section-heading">
+                <div>
+                    <h2>Productos a transferir</h2>
+                    <p>El inventario disponible cambia al seleccionar la bodega de origen.</p>
+                </div>
+                <button class="ds-button ds-button--secondary" type="button" data-add-line>Agregar producto</button>
+            </header>
+            <div class="warehouse-line-items" data-line-list></div>
+        </section>
+
+        <div class="warehouse-form-actions">
+            <button type="submit" class="ds-button">Registrar transferencia</button>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_transferencias' %}">Cancelar</a>
+        </div>
+    </form>
+
+    {{ catalogo_productos|json_script:"warehouse-transfer-products" }}
+    <template data-line-template>
+        <div class="warehouse-line-item warehouse-line-item--transfer" data-line-item>
+            <div class="warehouse-form-field">
+                <label>Producto</label>
+                <select class="form-control" name="producto" required>
+                    <option value="">Selecciona un repuesto</option>
+                    {% for producto in productos %}
+                    <option value="{{ producto.pk }}">{{ producto.codigo }} — {{ producto.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="warehouse-form-field">
+                <label>Cantidad</label>
+                <input class="form-control" type="number" name="cantidad" min="0.001" step="0.001" required>
+            </div>
+            <div class="warehouse-form-field">
+                <span class="warehouse-form-field-label">Disponible</span>
+                <output data-available-stock>Selecciona origen y producto</output>
+            </div>
+            <button class="ds-button ds-button--secondary ds-button--small" type="button" data-remove-line>Quitar</button>
+        </div>
+    </template>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/almacen_operaciones.js' %}" defer></script>
+{% endblock %}

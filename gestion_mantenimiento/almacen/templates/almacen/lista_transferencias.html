@@ -1,0 +1,60 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load static %}
+
+{% block title %}Transferencias de almacén{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Transferencias entre bodegas</h1>
+            <p>Consulta los traslados y abastecimientos registrados en el Kardex.</p>
+        </div>
+        {% if puede_gestionar_catalogo %}
+        <a class="ds-button" href="{% url 'almacen:crear_transferencia' %}">Nueva transferencia</a>
+        {% endif %}
+    </header>
+
+    <section class="ds-card">
+        <div class="tv-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr>
+                        <th>Consecutivo</th>
+                        <th>Fecha</th>
+                        <th>Origen</th>
+                        <th>Destino</th>
+                        <th>Recibe</th>
+                        <th>Registrado por</th>
+                        <th>Observaciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for transferencia in transferencias %}
+                    <tr>
+                        <td data-label="Consecutivo">{{ transferencia.consecutivo }}</td>
+                        <td data-label="Fecha">{{ transferencia.fecha|date:"d/m/Y H:i" }}</td>
+                        <td data-label="Origen">{{ transferencia.bodega_origen.nombre }}</td>
+                        <td data-label="Destino">{{ transferencia.bodega_destino.nombre }}</td>
+                        <td data-label="Recibe">
+                            {% if transferencia.responsable_recibe %}
+                                {{ transferencia.responsable_recibe.get_full_name|default:transferencia.responsable_recibe.username }}
+                            {% else %}—{% endif %}
+                        </td>
+                        <td data-label="Registrado por">{{ transferencia.registrado_por.get_full_name|default:transferencia.registrado_por.username }}</td>
+                        <td data-label="Observaciones">{{ transferencia.observaciones|default:"—" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td data-label="" colspan="7" class="warehouse-empty">No hay transferencias visibles.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

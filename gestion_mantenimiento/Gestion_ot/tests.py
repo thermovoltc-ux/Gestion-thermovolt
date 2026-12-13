@@ -25,6 +25,7 @@ from gestion_mantenimiento.almacen.models import (
     CategoriaProducto,
     MovimientoInventario,
     Producto,
+    RecepcionCompra,
 )
 from gestion_mantenimiento.Activos.models import CentroOperaciones, Equipo, Ubicacion
 from gestion_mantenimiento.Gestion_ot.models import (
@@ -1789,6 +1790,77 @@ class MaterialOTAjaxTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('Extensiones permitidas', str(response.json()['errors']))
 
+    def test_field_purchase_endpoint_creates_receipt_entry_exit_and_ot_material(self):
+        from tempfile import TemporaryDirectory
+
+        self.ot.estado = self.estado_en_proceso
+        self.ot.save(update_fields=['estado'])
+        image_content = b'field purchase receipt'
+
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = self.client.post(
+                    reverse('compra_rapida_campo_ot', args=[self.ot.pk]),
+                    {
+                        'nombre_producto': 'Repuesto comprado en campo',
+                        'cantidad': '2.00',
+                        'costo_unitario': '70.00',
+                        'numero_factura': 'FER-OT-001',
+                        'observaciones': 'Compra para atender la OT',
+                        'archivo_soporte': SimpleUploadedFile(
+                            'factura-ferreteria.png',
+                            image_content,
+                            content_type='image/png',
+                        ),
+                    },
+                )
+
+                self.assertRedirects(
+                    response,
+                    reverse('cierre_ot', args=[self.ot.pk]),
+                )
+                producto = Producto.objects.get(
+                    nombre='Repuesto comprado en campo',
+                    tipo_producto=Producto.REPUESTO,
+                )
+                material = Material.objects.get(
+                    nombre='Repuesto comprado en campo',
+                    categoria='repuestos',
+                )
+                material_ot = MaterialOT.objects.get(
+                    orden_trabajo=self.ot,
+                    producto_almacen=producto,
+                    material=material,
+                )
+                recepcion = RecepcionCompra.objects.get(
+                    orden_trabajo=self.ot,
+                    numero_factura='FER-OT-001',
+                )
+                self.assertTrue(recepcion.es_compra_campo)
+                self.assertEqual(material_ot.cantidad, Decimal('2.00'))
+                self.assertEqual(material_ot.costo_real, Decimal('70.00'))
+                self.assertEqual(material_ot.precio_venta_aplicado, Decimal('100.00'))
+                self.assertTrue(recepcion.archivo_soporte.name.endswith('.png'))
+                self.assertEqual(
+                    material_ot.foto_factura.name,
+                    recepcion.archivo_soporte.name,
+                )
+                with recepcion.archivo_soporte.open('rb') as uploaded_file:
+                    self.assertEqual(uploaded_file.read(), image_content)
+
+        movimientos = MovimientoInventario.objects.filter(
+            recepcion=recepcion,
+        ).order_by('tipo')
+        self.assertEqual(movimientos.count(), 2)
+        self.assertEqual(
+            set(movimientos.values_list('tipo', flat=True)),
+            {MovimientoInventario.ENTRADA, MovimientoInventario.SALIDA},
+        )
+        self.assertEqual(
+            producto.stock_en_bodega(recepcion.bodega_destino),
+            Decimal('0.000'),
+        )
+
     def test_repeated_identical_add_request_reuses_existing_ot_material(self):
         url = reverse('agregar_material_ot', args=[self.ot.pk])
         payload = {
@@ -2206,7 +2278,7 @@ class MaterialOTAjaxTests(TestCase):
         response = self.client.get(reverse('listar_ot'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'css/style.css?v=20261121')
+        self.assertContains(response, 'css/style.css?v=aligned-r2')
         self.assertContains(response, 'data-label="Número de OT"')
         self.assertContains(response, 'data-label="Técnico"')
         self.assertContains(response, 'data-label="Fecha de actividad"')
@@ -3220,6 +3292,47 @@ class RentabilidadAdminTests(TestCase):
         material_ot = MaterialOT.objects.get(orden_trabajo=self.ot, material=material)
         self.assertEqual(material_ot.costo_real, Decimal('70000.00'))
         self.assertEqual(material_ot.precio_venta_aplicado, Decimal('70000.00'))
+
+    def test_admin_can_register_field_purchase_without_applying_margin(self):
+        self.client.force_login(self.admin)
+        categoria = CategoriaProducto.objects.create(
+            nombre='Repuestos compra rápida admin',
+        )
+        producto = Producto.objects.create(
+            codigo='REP-CAMPO-ADMIN-001',
+            nombre='Filtro comprado por admin',
+            categoria=categoria,
+            unidad_medida='Unidad',
+        )
+
+        page = self.client.get(
+            reverse('gestionar_ot_admin', args=[self.ot.pk]),
+        )
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'Compra rápida en campo (Ferretería)')
+
+        response = self.client.post(
+            reverse('compra_rapida_campo_ot', args=[self.ot.pk]),
+            {
+                'producto': producto.pk,
+                'cantidad': '1.00',
+                'costo_unitario': '70.00',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('gestionar_ot_admin', args=[self.ot.pk]),
+        )
+        material_ot = MaterialOT.objects.get(
+            orden_trabajo=self.ot,
+            producto_almacen=producto,
+        )
+        self.assertEqual(material_ot.costo_real, Decimal('70.00'))
+        self.assertEqual(material_ot.precio_venta_aplicado, Decimal('70.00'))
+        self.assertTrue(
+            RecepcionCompra.objects.get(orden_trabajo=self.ot).es_compra_campo,
+        )
 
     def test_admin_management_post_ignores_tampered_billed_state_without_pdf(self):
         self.client.force_login(self.admin)

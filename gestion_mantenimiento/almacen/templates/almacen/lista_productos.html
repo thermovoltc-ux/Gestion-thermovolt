@@ -5,16 +5,18 @@
 
 {% block content %}
 <main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
     <header class="warehouse-header">
         <div>
-            <h1>Inventario</h1>
-            <p>Consulta existencias y productos por debajo del stock mínimo.</p>
+            <h1>Inventario de repuestos</h1>
+            <p>Consulta existencias globales o por bodega, costos promedio y alertas.</p>
         </div>
         <nav class="warehouse-actions" aria-label="Acciones de inventario">
-            <a class="ds-button" href="{% url 'almacen:registrar_entrada' %}">Registrar entrada</a>
-            <a class="ds-button ds-button--secondary" href="{% url 'almacen:registrar_salida' %}">Registrar salida</a>
-            <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_movimientos' %}">Ver kardex</a>
-            <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_herramientas' %}">Herramientas</a>
+            {% if puede_editar_catalogo %}
+            <a class="ds-button" href="{% url 'almacen:crear_producto' %}">Nuevo producto</a>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:crear_recepcion' %}">Nueva recepción</a>
+            {% endif %}
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_movimientos' %}">Kardex</a>
         </nav>
     </header>
 
@@ -26,72 +28,125 @@
     </div>
     {% endif %}
 
-    <form method="get" class="ds-card warehouse-search-form" role="search">
-        <label for="producto-search">Buscar producto o material asociado</label>
-        <div class="warehouse-actions">
+    <form method="get" class="ds-card warehouse-filters" role="search">
+        <div class="warehouse-form-field">
+            <label for="producto-search">Buscar</label>
             <input id="producto-search" class="form-control" type="search" name="q"
-                   value="{{ busqueda }}" placeholder="Código o nombre">
-            <button type="submit" class="ds-button">Buscar</button>
-            {% if busqueda %}
+                   value="{{ busqueda }}" placeholder="Código, nombre, marca o estante">
+        </div>
+        <div class="warehouse-form-field">
+            <label for="inventario-bodega">Bodega o maletín</label>
+            <select id="inventario-bodega" class="form-control" name="bodega">
+                <option value="">Todas las bodegas</option>
+                {% for bodega in bodegas %}
+                <option value="{{ bodega.pk }}" {% if bodega_seleccionada == bodega.pk %}selected{% endif %}>
+                    {{ bodega.nombre }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="warehouse-form-field">
+            <label for="inventario-categoria">Categoría</label>
+            <select id="inventario-categoria" class="form-control" name="categoria">
+                <option value="">Todas</option>
+                {% for categoria in categorias %}
+                <option value="{{ categoria.pk }}" {% if categoria_seleccionada == categoria.pk|stringformat:"s" %}selected{% endif %}>
+                    {{ categoria.nombre }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="warehouse-form-field">
+            <label for="inventario-tipo">Tipo</label>
+            <select id="inventario-tipo" class="form-control" name="tipo_producto">
+                <option value="">Todos</option>
+                {% for valor, etiqueta in tipos_producto %}
+                <option value="{{ valor }}" {% if tipo_producto_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="warehouse-form-field">
+            <label for="inventario-estado">Estado de stock</label>
+            <select id="inventario-estado" class="form-control" name="estado_stock">
+                <option value="">Todos</option>
+                <option value="bajo" {% if estado_stock_seleccionado == "bajo" %}selected{% endif %}>Bajo mínimo</option>
+                <option value="agotado" {% if estado_stock_seleccionado == "agotado" %}selected{% endif %}>Agotado</option>
+                <option value="con_stock" {% if estado_stock_seleccionado == "con_stock" %}selected{% endif %}>Con stock</option>
+            </select>
+        </div>
+        <div class="warehouse-actions">
+            <button type="submit" class="ds-button">Aplicar filtros</button>
             <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_productos' %}">Limpiar</a>
-            {% endif %}
         </div>
     </form>
 
     <section class="ds-card warehouse-table-card" aria-label="Productos en inventario">
-        <div class="warehouse-table-scroll">
-            <table class="ds-table">
+        <div class="tv-table-scroll warehouse-table-scroll">
+            <table class="ds-table tv-mobile-cards">
                 <thead>
                     <tr>
                         <th scope="col">Código</th>
-                        <th scope="col">Nombre</th>
-                        <th scope="col">Material asociado</th>
-                        <th scope="col">Categoría</th>
-                        <th scope="col">Unidad</th>
-                        <th scope="col">Stock actual</th>
-                        <th scope="col">Stock mínimo</th>
-                        <th scope="col">Movimientos</th>
+                        <th scope="col">Producto</th>
+                        <th scope="col">Estante</th>
+                        <th scope="col">Stock</th>
+                        <th scope="col">Mínimo</th>
+                        <th scope="col">Costo promedio</th>
+                        <th scope="col">Valor total</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Kardex</th>
                         {% if puede_editar_catalogo %}<th scope="col">Acciones</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
                     {% for producto in productos %}
                     <tr>
-                        <td>{{ producto.codigo }}</td>
-                        <td>{{ producto.nombre }}</td>
-                        <td>
+                        <td data-label="Código">{{ producto.codigo }}</td>
+                        <td data-label="Producto">
+                            <strong>{{ producto.nombre }}</strong>
+                            {% if producto.marca or producto.modelo_referencia %}
+                            <small>{{ producto.marca }} {{ producto.modelo_referencia }}</small>
+                            {% endif %}
                             {% if producto.material_asociado %}
-                                {{ producto.material_asociado.codigo }} — {{ producto.material_asociado.nombre }}
-                            {% else %}
-                                —
+                            <small>Material: {{ producto.material_asociado.codigo }} — {{ producto.material_asociado.nombre }}</small>
                             {% endif %}
                         </td>
-                        <td>{{ producto.categoria.nombre }}</td>
-                        <td>{{ producto.unidad_medida }}</td>
-                        <td>
-                            <span class="{% if producto.stock_actual <= producto.stock_minimo %}warehouse-stock-low{% else %}warehouse-stock-ok{% endif %}">
+                        <td data-label="Estante">{{ producto.ubicacion_estante|default:"—" }}</td>
+                        <td data-label="Stock">
+                            <strong class="{% if producto.stock_minimo > 0 and producto.stock_actual <= producto.stock_minimo %}warehouse-stock-low{% else %}warehouse-stock-ok{% endif %}">
                                 {{ producto.stock_actual|floatformat:3 }}
-                            </span>
+                            </strong>
+                            {{ producto.unidad_medida }}
                         </td>
-                        <td>{{ producto.stock_minimo|floatformat:3 }}</td>
-                        <td>
+                        <td data-label="Mínimo">{{ producto.stock_minimo|floatformat:3 }}</td>
+                        <td data-label="Costo promedio">$ {{ producto.costo_promedio_lista|floatformat:2 }}</td>
+                        <td data-label="Valor total">$ {{ producto.valor_total_lista|floatformat:2 }}</td>
+                        <td data-label="Estado">
+                            {% if producto.stock_actual <= 0 %}
+                                <span class="warehouse-stock-badge warehouse-stock-badge--empty">Agotado</span>
+                            {% elif producto.stock_minimo > 0 and producto.stock_actual <= producto.stock_minimo %}
+                                <span class="warehouse-stock-badge warehouse-stock-badge--low">Bajo mínimo</span>
+                            {% else %}
+                                <span class="warehouse-stock-badge warehouse-stock-badge--ok">Disponible</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Kardex">
                             <a class="ds-button ds-button--secondary ds-button--small"
                                href="{% url 'almacen:lista_movimientos' %}?producto={{ producto.pk }}">
                                 Ver movimientos
                             </a>
                         </td>
                         {% if puede_editar_catalogo %}
-                        <td>
+                        <td data-label="Acciones" class="tv-cell-actions">
                             <a class="ds-button ds-button--secondary ds-button--small"
-                               href="{% url 'almacen:editar_producto' producto.pk %}">
-                                Editar
-                            </a>
+                               href="{% url 'almacen:editar_producto' producto.pk %}">Editar</a>
                         </td>
                         {% endif %}
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="{% if puede_editar_catalogo %}9{% else %}8{% endif %}" class="warehouse-empty">No hay productos registrados.</td>
+                        <td data-label="" colspan="{% if puede_editar_catalogo %}10{% else %}9{% endif %}" class="warehouse-empty">
+                            No hay productos que coincidan con los filtros.
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>

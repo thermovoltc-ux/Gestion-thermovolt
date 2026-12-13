@@ -471,6 +471,13 @@ class MaterialOT(models.Model):
         blank=True,
         related_name='usos_en_ordenes',
     )
+    bodega_origen = models.ForeignKey(
+        'almacen.Bodega',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='consumos_ot',
+    )
     nombre_snapshot = models.CharField(max_length=150, blank=True)
     codigo_snapshot = models.CharField(max_length=50, blank=True)
     cantidad = models.DecimalField(max_digits=10, decimal_places=2)

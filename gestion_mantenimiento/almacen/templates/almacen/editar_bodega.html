@@ -1,0 +1,35 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load static %}
+
+{% block title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Editar bodega</h1>
+            <p>{{ bodega.codigo }} · {{ bodega.get_tipo_display }}</p>
+        </div>
+        <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_bodegas' %}">Volver a bodegas</a>
+    </header>
+    <form method="post" class="ds-card warehouse-form">
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="warehouse-form-field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
+        </div>
+        {% endfor %}
+        <div class="warehouse-form-actions">
+            <button type="submit" class="ds-button">Guardar cambios</button>
+            <a class="ds-button ds-button--secondary" href="{% url 'almacen:lista_bodegas' %}">Cancelar</a>
+        </div>
+    </form>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

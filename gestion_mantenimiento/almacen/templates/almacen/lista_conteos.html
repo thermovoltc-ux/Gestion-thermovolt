@@ -1,0 +1,61 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load static %}
+
+{% block title %}Toma física{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Toma física</h1>
+            <p>Conteos ciegos por bodega, con ajustes auditados en el Kardex.</p>
+        </div>
+        <a class="ds-button" href="{% url 'almacen:crear_conteo' %}">Iniciar conteo</a>
+    </header>
+
+    <section class="ds-card">
+        <div class="tv-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr>
+                        <th>Acta</th>
+                        <th>Bodega</th>
+                        <th>Motivo</th>
+                        <th>Creado</th>
+                        <th>Estado</th>
+                        <th>Aplicado por</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for conteo in conteos %}
+                    <tr>
+                        <td data-label="Acta">{{ conteo.consecutivo }}</td>
+                        <td data-label="Bodega">{{ conteo.bodega.nombre }}</td>
+                        <td data-label="Motivo">{{ conteo.motivo }}</td>
+                        <td data-label="Creado">{{ conteo.creado_en|date:"d/m/Y H:i" }}</td>
+                        <td data-label="Estado"><span class="warehouse-status warehouse-status--{{ conteo.estado|lower }}">{{ conteo.get_estado_display }}</span></td>
+                        <td data-label="Aplicado por">
+                            {% if conteo.aplicado_por %}
+                                {{ conteo.aplicado_por.get_full_name|default:conteo.aplicado_por.username }}
+                            {% else %}—{% endif %}
+                        </td>
+                        <td data-label="Acciones" class="tv-cell-actions">
+                            <a class="ds-button ds-button--secondary ds-button--small"
+                               href="{% url 'almacen:detalle_conteo' conteo.pk %}">Abrir acta</a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td data-label="" colspan="7" class="warehouse-empty">No hay conteos físicos registrados.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

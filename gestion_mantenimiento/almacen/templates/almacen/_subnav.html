@@ -1,0 +1,47 @@
+<nav class="warehouse-subnav" aria-label="Secciones de almacén">
+    <a href="{% url 'almacen:panel_almacen' %}"
+       class="{% if request.resolver_match.url_name == 'panel_almacen' %}is-active{% endif %}"
+       {% if request.resolver_match.url_name == 'panel_almacen' %}aria-current="page"{% endif %}>
+        Centro de Control
+    </a>
+    <a href="{% url 'almacen:lista_productos' %}"
+       class="{% if request.resolver_match.url_name == 'lista_productos' or request.resolver_match.url_name == 'crear_producto' or request.resolver_match.url_name == 'editar_producto' or request.resolver_match.url_name == 'registrar_entrada' or request.resolver_match.url_name == 'registrar_salida' %}is-active{% endif %}"
+       {% if request.resolver_match.url_name == 'lista_productos' or request.resolver_match.url_name == 'crear_producto' or request.resolver_match.url_name == 'editar_producto' or request.resolver_match.url_name == 'registrar_entrada' or request.resolver_match.url_name == 'registrar_salida' %}aria-current="page"{% endif %}>
+        Inventario
+    </a>
+    <a href="{% url 'almacen:lista_bodegas' %}"
+       class="{% if request.resolver_match.url_name == 'lista_bodegas' or request.resolver_match.url_name == 'editar_bodega' %}is-active{% endif %}"
+       {% if request.resolver_match.url_name == 'lista_bodegas' or request.resolver_match.url_name == 'editar_bodega' %}aria-current="page"{% endif %}>
+        Bodegas y Maletines
+    </a>
+    <a href="{% url 'almacen:lista_recepciones' %}"
+       class="{% if request.resolver_match.url_name == 'lista_recepciones' or request.resolver_match.url_name == 'crear_recepcion' or request.resolver_match.url_name == 'detalle_recepcion' %}is-active{% endif %}"
+       {% if request.resolver_match.url_name == 'lista_recepciones' or request.resolver_match.url_name == 'crear_recepcion' or request.resolver_match.url_name == 'detalle_recepcion' %}aria-current="page"{% endif %}>
+        Recepciones / Compras
+    </a>
+    <a href="{% url 'almacen:lista_transferencias' %}"
+       class="{% if request.resolver_match.url_name == 'lista_transferencias' or request.resolver_match.url_name == 'crear_transferencia' %}is-active{% endif %}"
+       {% if request.resolver_match.url_name == 'lista_transferencias' or request.resolver_match.url_name == 'crear_transferencia' %}aria-current="page"{% endif %}>
+        Transferencias
+    </a>
+    <a href="{% url 'almacen:lista_conteos' %}"
+       class="{% if request.resolver_match.url_name == 'lista_conteos' or request.resolver_match.url_name == 'crear_conteo' or request.resolver_match.url_name == 'detalle_conteo' %}is-active{% endif %}"
+       {% if request.resolver_match.url_name == 'lista_conteos' or request.resolver_match.url_name == 'crear_conteo' or request.resolver_match.url_name == 'detalle_conteo' %}aria-current="page"{% endif %}>
+        Toma Física
+    </a>
+    <a href="{% url 'almacen:lista_proveedores' %}"
+       class="{% if request.resolver_match.url_name == 'lista_proveedores' or request.resolver_match.url_name == 'editar_proveedor' %}is-active{% endif %}"
+       {% if request.resolver_match.url_name == 'lista_proveedores' or request.resolver_match.url_name == 'editar_proveedor' %}aria-current="page"{% endif %}>
+        Proveedores
+    </a>
+    <a href="{% url 'almacen:lista_herramientas' %}"
+       class="{% if request.resolver_match.url_name == 'lista_herramientas' %}is-active{% endif %}"
+       {% if request.resolver_match.url_name == 'lista_herramientas' %}aria-current="page"{% endif %}>
+        Herramientas
+    </a>
+    <a href="{% url 'almacen:lista_movimientos' %}"
+       class="{% if request.resolver_match.url_name == 'lista_movimientos' %}is-active{% endif %}"
+       {% if request.resolver_match.url_name == 'lista_movimientos' %}aria-current="page"{% endif %}>
+        Kardex
+    </a>
+</nav>

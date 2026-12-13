@@ -14,7 +14,8 @@
      data-ot-id="{{ ot.id }}"
      data-user-id="{{ request.user.pk }}"
      data-material-create-url="{% url 'crear_material_ajax' ot.id %}"
-     data-material-add-url="{% url 'agregar_material_ot' ot.id %}">
+     data-material-add-url="{% url 'agregar_material_ot' ot.id %}"
+     data-material-purchase-url="{% url 'compra_rapida_campo_ot' ot.id %}">
     <h1 style="display: flex; align-items: center; gap: 12px;">
         Cierre de OT - {{ ot.solicitud.consecutivo }}
         <button type="button" class="btn-accion btn-info" id="infoOtBtn" title="Ver información de la OT" style="margin-left: 8px; border: none; background: none; cursor: pointer; padding: 0;">
@@ -105,8 +106,8 @@
                     </div>
                     <section class="materiales-ot-section" aria-labelledby="materiales-ot-title">
                         <h3 id="materiales-ot-title">Materiales utilizados</h3>
-                        <div class="materiales-ot-table-wrapper">
-                            <table class="materiales-ot-table" id="tabla-materiales">
+                        <div class="tv-table-scroll materiales-ot-table-wrapper">
+                            <table class="materiales-ot-table tv-mobile-cards" id="tabla-materiales">
                                 <thead>
                                     <tr data-material-ot-id="{{ mat_ot.pk }}">
                                         <th scope="col">Material</th>
@@ -119,21 +120,21 @@
                                 <tbody id="lista-materiales">
                                     {% for mat_ot in ot.materiales.all %}
                                     <tr>
-                                        <td>{{ mat_ot.nombre_historico }}</td>
-                                        <td>{{ mat_ot.cantidad|intcomma }}</td>
-                                        <td>$ {{ mat_ot.costo_real|intcomma }}</td>
-                                        <td>
+                                        <td data-label="Material">{{ mat_ot.nombre_historico }}</td>
+                                        <td data-label="Cantidad">{{ mat_ot.cantidad|intcomma }}</td>
+                                        <td data-label="Costo unitario real">$ {{ mat_ot.costo_real|intcomma }}</td>
+                                        <td data-label="Factura">
                                             {% if mat_ot.foto_factura %}
                                             <a href="{{ mat_ot.foto_factura.url }}" target="_blank" rel="noopener">Ver factura</a>
                                             {% else %}
                                             —
                                             {% endif %}
                                         </td>
-                                        <td>{{ mat_ot.observaciones|default:"—" }}</td>
+                                        <td data-label="Observaciones">{{ mat_ot.observaciones|default:"—" }}</td>
                                     </tr>
                                     {% empty %}
                                     <tr id="sin-materiales">
-                                        <td colspan="5">Todavía no se agregaron materiales a esta OT.</td>
+                                        <td data-label="" colspan="5">Todavía no se agregaron materiales a esta OT.</td>
                                     </tr>
                                     {% endfor %}
                                 </tbody>
@@ -275,6 +276,7 @@
 {% block extra_js %}
 <script src="{% static 'js/cierre_ot.js' %}"></script>
 <script src="{% static 'js/materiales_ot.js' %}"></script>
+<script src="{% static 'js/compra_rapida_campo_ot.js' %}" defer></script>
 {% endblock %}
 
 {% endblock %}

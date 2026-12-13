@@ -87,7 +87,7 @@
                             <ul class="submenu nav-group-panel" id="nav-group-operaciones" aria-hidden="true" inert>
                                 {% if is_admin or request.session.tipo_cuenta == 'tecnico' %}
                                     <li>
-                                        <a href="{% url 'almacen:lista_productos' %}">
+                                        <a href="{% url 'almacen:panel_almacen' %}">
                                             <span class="icon"><ion-icon name="cube-outline" aria-hidden="true"></ion-icon></span>
                                             <span class="title">Almacén</span>
                                         </a>

@@ -1,0 +1,130 @@
+{% extends "solicitudes/indexpadre.html" %}
+{% load humanize static %}
+
+{% block title %}Bodegas y Maletines{% endblock %}
+
+{% block content %}
+<main class="warehouse-page ds-fade-in">
+    {% include "almacen/_subnav.html" %}
+    <header class="warehouse-header">
+        <div>
+            <h1>Bodegas y maletines</h1>
+            <p>Consulta stock distribuido por ubicación y abastece a los técnicos.</p>
+        </div>
+        {% if puede_gestionar_catalogo %}
+        <a class="ds-button" href="{% url 'almacen:crear_transferencia' %}">Nueva transferencia</a>
+        {% endif %}
+    </header>
+
+    {% if messages %}
+    <div class="warehouse-messages" aria-live="polite">
+        {% for message in messages %}
+        <p class="warehouse-message warehouse-message--{{ message.tags }}">{{ message }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <section class="ds-card">
+        <div class="tv-table-scroll">
+            <table class="ds-table tv-mobile-cards">
+                <thead>
+                    <tr>
+                        <th>Bodega</th>
+                        <th>Tipo</th>
+                        <th>Responsable</th>
+                        <th>Ubicación</th>
+                        <th>Referencias con saldo</th>
+                        <th>Valor inventario</th>
+                        <th>Estado</th>
+                        {% if puede_gestionar_catalogo %}<th>Acciones</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for bodega in bodegas %}
+                    <tr>
+                        <td data-label="Bodega">
+                            <strong>{{ bodega.nombre }}</strong>
+                            <small>{{ bodega.codigo }}</small>
+                        </td>
+                        <td data-label="Tipo">{{ bodega.get_tipo_display }}</td>
+                        <td data-label="Responsable">
+                            {% if bodega.responsable %}
+                                {{ bodega.responsable.get_full_name|default:bodega.responsable.username }}
+                            {% else %}—{% endif %}
+                        </td>
+                        <td data-label="Ubicación">{{ bodega.ubicacion_fisica|default:"—" }}</td>
+                        <td data-label="Referencias con saldo">{{ bodega.items_con_saldo }}</td>
+                        <td data-label="Valor inventario">$ {{ bodega.valor_inventario|floatformat:0|intcomma }}</td>
+                        <td data-label="Estado"><span class="warehouse-status warehouse-status--activo">Activa</span></td>
+                        {% if puede_gestionar_catalogo %}
+                        <td data-label="Acciones" class="tv-cell-actions">
+                            {% if bodega.tipo == "SATELITE" %}
+                            <a class="ds-button ds-button--secondary ds-button--small"
+                               href="{% url 'almacen:editar_bodega' bodega.pk %}">Editar</a>
+                            {% endif %}
+                            {% if bodega.tipo == "MALETIN_TECNICO" %}
+                            <a class="ds-button ds-button--small"
+                               href="{% url 'almacen:crear_transferencia' %}?destino={{ bodega.pk }}">Abastecer</a>
+                            {% endif %}
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% empty %}
+                    <tr><td data-label="" colspan="{% if puede_gestionar_catalogo %}8{% else %}7{% endif %}" class="warehouse-empty">No hay bodegas visibles.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    {% if puede_gestionar_catalogo %}
+    <div class="warehouse-panel-grid">
+        <section class="ds-card warehouse-section">
+            <header class="warehouse-section-heading">
+                <div>
+                    <h2>Crear bodega satélite</h2>
+                    <p>Agrega una ubicación de almacenamiento adicional.</p>
+                </div>
+            </header>
+            <form method="post" class="warehouse-form-grid">
+                {% csrf_token %}
+                {% for field in form %}
+                <div class="warehouse-form-field">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% for error in field.errors %}<span class="warehouse-field-error">{{ error }}</span>{% endfor %}
+                </div>
+                {% endfor %}
+                <div class="warehouse-actions warehouse-field--wide">
+                    <button class="ds-button" type="submit">Crear bodega</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="ds-card warehouse-section">
+            <header class="warehouse-section-heading">
+                <div>
+                    <h2>Maletines de técnicos</h2>
+                    <p>Activa un maletín para cada técnico habilitado.</p>
+                </div>
+            </header>
+            {% for tecnico in tecnicos %}
+            <form method="post" class="warehouse-actions tv-stack-mobile">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="crear_maletin">
+                <input type="hidden" name="tecnico_id" value="{{ tecnico.pk }}">
+                <span>{{ tecnico.get_full_name|default:tecnico.username }}</span>
+                <button class="ds-button ds-button--secondary" type="submit">Crear / activar maletín</button>
+            </form>
+            {% empty %}
+            <p>No hay técnicos activos en el grupo Técnico.</p>
+            {% endfor %}
+        </section>
+    </div>
+    {% endif %}
+</main>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/almacen.css' %}">
+{% endblock %}

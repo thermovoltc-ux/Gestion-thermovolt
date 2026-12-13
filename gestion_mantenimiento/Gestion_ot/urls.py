@@ -58,6 +58,11 @@ urlpatterns = [
     path('ot/<int:ot_id>/material/agregar/', views.agregar_material_ot, name='agregar_material_ot'),
     path('ot/<int:ot_id>/material/rapido/crear/', views.crear_material_rapido_ajax, name='crear_material_rapido_ajax'),
     path('ot/<int:ot_id>/material/rapido/agregar/', views.agregar_material_rapido_ot, name='agregar_material_rapido_ot'),
+    path(
+        'ot/<int:ot_id>/material/compra-rapida/',
+        views.compra_rapida_campo_ot,
+        name='compra_rapida_campo_ot',
+    ),
     path('detalles_solicitud/<int:consecutivo>/', views.detalles_solicitud, name='detalles_solicitud'),
     path('descargar_informe/<str:filename>/', views.descargar_informe_pdf, name='descargar_informe_pdf'),
     path('informes/descargar/<str:token>/', views.descargar_informe_token, name='descargar_informe_token'),
