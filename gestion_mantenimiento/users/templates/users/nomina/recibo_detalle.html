@@ -1,10 +1,38 @@
 {% extends "solicitudes/indexpadre.html" %}
-{% load static %}
+{% load static humanize payroll_format %}
 
 {% block title %}Recibo {{ recibo.usuario.username }}{% endblock %}
 
 {% block content %}
-<div class="tv-page-mobile" style="padding: 24px; max-width: 900px; margin: 0 auto;">
+<style>
+    .payroll-audit-section { margin: 0 0 24px; }
+    .payroll-audit-table-wrap { width: 100%; overflow-x: auto; }
+    .payroll-audit-table { width: 100%; min-width: 760px; border-collapse: collapse; }
+    .payroll-audit-table th, .payroll-audit-table td {
+        padding: 9px 10px;
+        border-bottom: 1px solid #e2e8f0;
+        text-align: left;
+        white-space: nowrap;
+    }
+    .payroll-audit-table th { background: #f1f5f9; color: #334155; font-size: 12px; }
+    .payroll-audit-table td { color: #334155; font-size: 13px; }
+    .payroll-money-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 10px 0;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .payroll-money-row > :last-child { text-align: right; }
+    @media (max-width: 640px) {
+        .tv-page-mobile { padding: 12px !important; }
+        .tv-receipt-card { padding: 18px !important; }
+        .payroll-money-row { font-size: 14px; }
+    }
+</style>
+
+{% with detalles=recibo.detalles %}
+<div class="tv-page-mobile" style="padding: 24px; max-width: 1000px; margin: 0 auto;">
     <a href="{% url 'nomina_mis_recibos' %}" style="color: #3b82f6; text-decoration: none; font-size: 14px;">← Volver</a>
 
     <div class="tv-receipt-card" style="background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); padding: 32px; margin-top: 16px;">
@@ -36,21 +64,90 @@
             </div>
         </div>
 
-        <div style="background: #f8fafc; padding: 20px; border-radius: 8px; margin-bottom: 24px;">
+        <div class="payroll-audit-section" style="background: #f8fafc; padding: 20px; border-radius: 8px;">
             <h3 style="margin: 0 0 16px; font-size: 16px;">⏱️ Horas</h3>
             <div class="tv-grid-4-mobile-2" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;">
                 <div><div style="font-size: 12px; color: #64748b;">Días trabajados</div><div style="font-size: 20px; font-weight: 600;">{{ recibo.dias_trabajados }}</div></div>
-                <div><div style="font-size: 12px; color: #64748b;">Horas normales</div><div style="font-size: 20px; font-weight: 600;">{{ recibo.horas_normales }}</div></div>
-                <div><div style="font-size: 12px; color: #64748b;">Horas extras</div><div style="font-size: 20px; font-weight: 600;">{{ recibo.horas_extras }}</div></div>
+                <div><div style="font-size: 12px; color: #64748b;">Horas esperadas</div><div style="font-size: 20px; font-weight: 600;">{% if detalles.horas_esperadas != None %}{{ detalles.horas_esperadas|floatformat:2 }}{% else %}—{% endif %}</div></div>
+                <div><div style="font-size: 12px; color: #64748b;">Horas efectivas</div><div style="font-size: 20px; font-weight: 600;">{% if detalles.horas_efectivas != None %}{{ detalles.horas_efectivas|floatformat:2 }}{% else %}—{% endif %}</div></div>
+                <div><div style="font-size: 12px; color: #64748b;">Extras brutas</div><div style="font-size: 20px; font-weight: 600;">{% if detalles.horas_extras_brutas != None %}{{ detalles.horas_extras_brutas|floatformat:2 }}{% else %}—{% endif %}</div></div>
+                {% if detalles.horas_compensadas %}
+                <div><div style="font-size: 12px; color: #64748b;">Faltantes compensadas</div><div style="font-size: 20px; font-weight: 600;">{{ detalles.horas_compensadas|floatformat:2 }}</div></div>
+                {% endif %}
+                <div><div style="font-size: 12px; color: #64748b;">Horas extras netas</div><div style="font-size: 20px; font-weight: 600;">{{ recibo.horas_extras }}</div></div>
                 <div><div style="font-size: 12px; color: #64748b;">Horas nocturnas</div><div style="font-size: 20px; font-weight: 600;">{{ recibo.horas_nocturnas }}</div></div>
+                {% if recibo.horas_festivas > 0 %}
+                <div><div style="font-size: 12px; color: #64748b;">Horas festivas</div><div style="font-size: 20px; font-weight: 600;">{{ recibo.horas_festivas }}</div></div>
+                {% endif %}
             </div>
         </div>
 
-        <div style="margin-bottom: 24px;">
-            <div class="tv-financial-row" style="display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #e2e8f0;"><span style="color: #64748b;">Bruto</span><span class="tv-large-amount" style="font-weight: 600;">${{ recibo.bruto }}</span></div>
-            <div class="tv-financial-row" style="display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #e2e8f0;"><span style="color: #64748b;">Descuentos</span><span class="tv-large-amount" style="font-weight: 600; color: #dc3545;">-${{ recibo.total_descuentos }}</span></div>
-            <div class="tv-financial-row tv-financial-total" style="display: flex; justify-content: space-between; padding: 16px 0; font-size: 24px; font-weight: 700; color: #059669; border-top: 2px solid #059669;"><span>NETO A PAGAR</span><span class="tv-large-amount">${{ recibo.neto }}</span></div>
-        </div>
+        <section class="payroll-audit-section">
+            <h3 style="margin: 0 0 12px; font-size: 16px;">Desglose de liquidación</h3>
+            <div class="payroll-money-row"><span>Pago base</span><strong>$ {{ detalles.monto_base|default:0|currency_co }}</strong></div>
+            <div class="payroll-money-row"><span>Horas extras netas</span><strong>$ {{ detalles.monto_extras|default:0|currency_co }}</strong></div>
+            <div class="payroll-money-row"><span>Recargo nocturno</span><strong>$ {{ detalles.monto_recargo_nocturno|default:0|currency_co }}</strong></div>
+            <div class="payroll-money-row"><span>Recargo festivo</span><strong>$ {{ detalles.monto_recargo_festivo|default:0|currency_co }}</strong></div>
+            <div class="payroll-money-row"><span>Bruto</span><strong>$ {{ recibo.bruto|currency_co }}</strong></div>
+
+            <h4 style="margin: 18px 0 8px; font-size: 14px;">Descuentos detallados</h4>
+            {% for descuento in detalles.descuentos %}
+                <div class="payroll-money-row">
+                    <span>
+                        {% if descuento.tipo == 'prestamo' %}Préstamo
+                        {% elif descuento.tipo == 'adelanto' %}Adelanto
+                        {% elif descuento.tipo == 'fiscal' %}Retención fiscal
+                        {% elif descuento.tipo == 'seguridad_social' %}Seguridad social
+                        {% elif descuento.tipo == 'horas_faltantes' %}Horas faltantes sin cubrir
+                        {% else %}{{ descuento.tipo|title }}{% endif %}
+                        {% if descuento.descripcion %} — {{ descuento.descripcion }}{% endif %}
+                    </span>
+                    <strong>-$ {{ descuento.monto|currency_co }}</strong>
+                </div>
+            {% empty %}
+                {% if recibo.total_descuentos %}
+                <div class="payroll-money-row"><span>Descuentos</span><strong>-$ {{ recibo.total_descuentos|currency_co }}</strong></div>
+                {% endif %}
+            {% endfor %}
+
+            <div class="payroll-money-row"><span>Total descuentos</span><strong>-$ {{ recibo.total_descuentos|currency_co }}</strong></div>
+            <div class="payroll-money-row" style="font-size: 20px; font-weight: 700; color: #059669; border-top: 2px solid #059669; border-bottom: 0; padding-top: 16px;">
+                <span>NETO A PAGAR</span><strong>$ {{ recibo.neto|currency_co }}</strong>
+            </div>
+        </section>
+
+        <section class="payroll-audit-section">
+            <h3 style="margin: 0 0 12px; font-size: 16px;">Detalle diario de asistencia</h3>
+            <div class="payroll-audit-table-wrap">
+                <table class="payroll-audit-table">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th><th>Entrada</th><th>Salida</th><th>Presencia</th>
+                            <th>Alim.</th><th>Efectivas</th><th>Faltante</th><th>Extra</th>
+                            <th>Nocturna</th><th>Festivo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for dia in detalles.dias %}
+                        <tr>
+                            <td>{{ dia.fecha|default:"—" }}</td>
+                            <td>{{ dia.hora_entrada|default:"—" }}</td>
+                            <td>{{ dia.hora_salida|default:"—" }}</td>
+                            <td>{% if dia.horas_presencia != None %}{{ dia.horas_presencia|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td>{% if dia.almuerzo != None %}{{ dia.almuerzo|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td>{% if dia.horas != None %}{{ dia.horas|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td>{% if dia.horas_faltantes != None %}{{ dia.horas_faltantes|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td>{% if dia.horas_extras != None %}{{ dia.horas_extras|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td>{% if dia.nocturnas != None %}{{ dia.nocturnas|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td>{% if dia.festivo == None %}—{% elif dia.festivo %}Sí{% else %}No{% endif %}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="10" style="text-align: center; color: #64748b;">Este recibo no tiene detalle diario disponible.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
         {% if es_admin and recibo.estado == 'borrador' %}
         <div class="tv-stack-mobile" style="margin-bottom: 16px; padding: 12px; background: #eff6ff; border-left: 4px solid #3b82f6; border-radius: 6px; display: flex; justify-content: space-between; align-items: center;">
@@ -103,4 +200,5 @@
         {% endif %}
     </div>
 </div>
+{% endwith %}
 {% endblock %}

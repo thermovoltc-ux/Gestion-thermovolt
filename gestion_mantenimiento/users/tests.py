@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone as datetime_timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -31,6 +31,7 @@ class NominaPdfTests(TestCase):
         from gestion_mantenimiento.users.nomina_pdf import (
             _filas_detalle_pago,
             _filas_descuento,
+            _filas_resumen_liquidacion,
             generar_pdf_recibo,
         )
 
@@ -72,6 +73,7 @@ class NominaPdfTests(TestCase):
 
         filas = _filas_detalle_pago(recibo)
         descuentos = _filas_descuento(recibo)
+        resumen = _filas_resumen_liquidacion(recibo)
         pdf = generar_pdf_recibo(recibo).getvalue()
 
         self.assertEqual(filas[1], [
@@ -94,6 +96,9 @@ class NominaPdfTests(TestCase):
                 ('Adelanto: Adelanto de caja', '-$ 20.000'),
             ],
         )
+        self.assertIn(('Pago base', '$ 1.671.000'), resumen)
+        self.assertIn(('Horas extras netas', '$ 282.821'), resumen)
+        self.assertIn(('NETO A PAGAR', '$ 1.903.821'), resumen)
         self.assertTrue(pdf.startswith(b'%PDF-'))
 
 
@@ -1125,8 +1130,11 @@ class MotorNominaTests(TestCase):
         self.assertEqual(resultado['dias_trabajados'], 13)
         self.assertEqual(resultado['horas_efectivas'], Decimal('92.78'))
         self.assertEqual(resultado['horas_normales'], Decimal('82.47'))
-        self.assertEqual(resultado['horas_extras'], Decimal('10.31'))
-        self.assertEqual(resultado['bruto'], Decimal('2141456.70'))
+        self.assertEqual(resultado['horas_faltantes'], Decimal('8.53'))
+        self.assertEqual(resultado['horas_compensadas'], Decimal('8.53'))
+        self.assertEqual(resultado['horas_extras_brutas'], Decimal('10.31'))
+        self.assertEqual(resultado['horas_extras'], Decimal('1.78'))
+        self.assertEqual(resultado['bruto'], Decimal('1983054.60'))
         self.assertEqual(
             sum(
                 (Decimal(str(dia['horas_extras'])) for dia in resultado['detalles']['dias']),
@@ -1161,7 +1169,7 @@ class MotorNominaTests(TestCase):
         self.assertEqual(resultado['dias_trabajados'], 5)
         self.assertEqual(resultado['horas_normales'], Decimal('35.00'))
         self.assertEqual(resultado['horas_extras'], Decimal('5.00'))
-        self.assertEqual(resultado['bruto'], Decimal('703750.00'))
+        self.assertEqual(resultado['bruto'], Decimal('793750.00'))
 
     def test_calculo_con_descuento(self):
         from gestion_mantenimiento.users.nomina import calcular_periodo
@@ -1192,6 +1200,272 @@ class MotorNominaTests(TestCase):
 
         self.assertEqual(resultado['total_descuentos'], Decimal('50000.00'))
         self.assertEqual(resultado['neto'], Decimal('90750.00'))
+
+    @override_settings(NOMINA_FECHA_VIGENCIA_ALMUERZO='2026-10-15')
+    def test_compensa_faltantes_con_extras_caso_andres_g01(self):
+        from gestion_mantenimiento.users.nomina import calcular_periodo
+
+        inicio = date(2026, 11, 2)
+        entrada_corta = timezone.make_aware(
+            datetime.combine(inicio, datetime.min.time().replace(hour=7, minute=34))
+        )
+        RegistroAsistencia.objects.create(
+            usuario=self.user,
+            fecha=inicio,
+            hora_entrada=entrada_corta,
+            hora_salida=entrada_corta.replace(hour=14, minute=0),
+        )
+
+        for offset in range(1, 9):
+            fecha = inicio + timedelta(days=offset)
+            entrada = timezone.make_aware(
+                datetime.combine(fecha, datetime.min.time().replace(hour=7))
+            )
+            duracion = timedelta(hours=9, minutes=7 if offset == 8 else 5)
+            RegistroAsistencia.objects.create(
+                usuario=self.user,
+                fecha=fecha,
+                hora_entrada=entrada,
+                hora_salida=entrada + duracion,
+            )
+
+        resultado = calcular_periodo(self.user, inicio, inicio + timedelta(days=8))
+
+        self.assertEqual(resultado['dias_trabajados'], 9)
+        self.assertEqual(resultado['detalles']['dias'][0]['horas'], 5.93)
+        self.assertEqual(resultado['horas_faltantes'], Decimal('1.07'))
+        self.assertEqual(resultado['horas_compensadas'], Decimal('1.07'))
+        self.assertEqual(resultado['horas_extras_brutas'], Decimal('12.68'))
+        self.assertEqual(resultado['horas_extras'], Decimal('11.61'))
+
+    @override_settings(NOMINA_FECHA_VIGENCIA_ALMUERZO='2026-10-15')
+    def test_almuerzo_fijo_genera_faltante_y_compensa_con_extras_de_otro_dia(self):
+        from gestion_mantenimiento.users.nomina import calcular_periodo
+
+        inicio = date(2026, 11, 2)
+        for offset, entrada_hora, salida_hora in (
+            (0, (9, 0), (16, 0)),
+            (1, (8, 0), (16, 0)),
+        ):
+            fecha = inicio + timedelta(days=offset)
+            entrada = timezone.make_aware(
+                datetime.combine(
+                    fecha,
+                    datetime.min.time().replace(
+                        hour=entrada_hora[0],
+                        minute=entrada_hora[1],
+                    ),
+                )
+            )
+            salida = timezone.make_aware(
+                datetime.combine(
+                    fecha,
+                    datetime.min.time().replace(
+                        hour=salida_hora[0],
+                        minute=salida_hora[1],
+                    ),
+                )
+            )
+            RegistroAsistencia.objects.create(
+                usuario=self.user,
+                fecha=fecha,
+                hora_entrada=entrada,
+                hora_salida=salida,
+            )
+
+        resultado = calcular_periodo(self.user, inicio, inicio + timedelta(days=1))
+
+        self.assertEqual(resultado['detalles']['dias'][0]['horas_presencia'], 7.0)
+        self.assertEqual(resultado['detalles']['dias'][0]['almuerzo'], 0.5)
+        self.assertEqual(resultado['detalles']['dias'][0]['horas'], 6.5)
+        self.assertEqual(resultado['horas_faltantes'], Decimal('0.50'))
+        self.assertEqual(resultado['horas_compensadas'], Decimal('0.50'))
+        self.assertEqual(resultado['horas_extras_brutas'], Decimal('0.50'))
+        self.assertEqual(resultado['horas_extras'], Decimal('0.00'))
+
+    @override_settings(NOMINA_FECHA_VIGENCIA_ALMUERZO='2026-10-15')
+    def test_pago_mixto_no_compensa_faltantes_con_horas_extras(self):
+        from gestion_mantenimiento.users.nomina import calcular_periodo
+
+        self.config.tipo_pago = 'mixto'
+        self.config.valor_hora_normal = Decimal('20000.00')
+        self.config.save()
+        inicio = date(2026, 11, 2)
+        for offset, hora_inicio, duracion in (
+            (0, 9, timedelta(hours=7)),
+            (1, 8, timedelta(hours=8)),
+        ):
+            fecha = inicio + timedelta(days=offset)
+            entrada = timezone.make_aware(
+                datetime.combine(fecha, datetime.min.time().replace(hour=hora_inicio))
+            )
+            RegistroAsistencia.objects.create(
+                usuario=self.user,
+                fecha=fecha,
+                hora_entrada=entrada,
+                hora_salida=entrada + duracion,
+            )
+
+        resultado = calcular_periodo(self.user, inicio, inicio + timedelta(days=1))
+
+        self.assertEqual(resultado['horas_faltantes'], Decimal('0.50'))
+        self.assertEqual(resultado['horas_compensadas'], Decimal('0.00'))
+        self.assertEqual(resultado['horas_faltantes_sin_cubrir'], Decimal('0.00'))
+        self.assertEqual(resultado['horas_extras_brutas'], Decimal('0.50'))
+        self.assertEqual(resultado['horas_extras'], Decimal('0.50'))
+        self.assertEqual(resultado['monto_descuento_faltantes'], Decimal('0.00'))
+
+    @override_settings(NOMINA_FECHA_VIGENCIA_ALMUERZO='2026-10-15')
+    def test_faltantes_sin_cubrir_se_descontabilizan_a_tarifa_hora_base(self):
+        from gestion_mantenimiento.users.nomina import calcular_periodo
+
+        self.config.valor_dia = Decimal('140000.00')
+        self.config.valor_hora_normal = None
+        self.config.save()
+
+        fecha = date(2026, 11, 2)
+        entrada = timezone.make_aware(
+            datetime.combine(fecha, datetime.min.time().replace(hour=9))
+        )
+        RegistroAsistencia.objects.create(
+            usuario=self.user,
+            fecha=fecha,
+            hora_entrada=entrada,
+            hora_salida=entrada + timedelta(hours=7),
+        )
+
+        resultado = calcular_periodo(self.user, fecha, fecha)
+        descuento_faltante = resultado['detalles']['descuentos'][-1]
+
+        self.assertEqual(resultado['horas_extras'], Decimal('0.00'))
+        self.assertEqual(resultado['horas_faltantes'], Decimal('0.50'))
+        self.assertEqual(resultado['horas_faltantes_sin_cubrir'], Decimal('0.50'))
+        self.assertEqual(resultado['tarifa_hora_base'], Decimal('20000.00'))
+        self.assertEqual(resultado['monto_descuento_faltantes'], Decimal('10000.00'))
+        self.assertEqual(resultado['total_descuentos'], Decimal('10000.00'))
+        self.assertEqual(descuento_faltante['tipo'], 'horas_faltantes')
+        self.assertEqual(descuento_faltante['monto'], 10000.0)
+        self.assertEqual(
+            descuento_faltante['descripcion'],
+            'Horas faltantes sin cubrir (0.50 h)',
+        )
+
+    @override_settings(
+        NOMINA_FECHA_VIGENCIA_ALMUERZO='2026-10-15',
+        TIME_ZONE='America/Bogota',
+    )
+    def test_horas_nocturnas_solapan_franja_local_y_acotan_jornada(self):
+        from gestion_mantenimiento.users.nomina import horas_nocturnas_en_registro
+
+        def registro_local(fecha, hora_entrada, hora_salida):
+            entrada_local = datetime.combine(
+                fecha,
+                datetime.min.time().replace(
+                    hour=hora_entrada[0],
+                    minute=hora_entrada[1],
+                ),
+            )
+            salida_local = datetime.combine(
+                fecha + timedelta(days=hora_salida[0] < hora_entrada[0]),
+                datetime.min.time().replace(
+                    hour=hora_salida[0],
+                    minute=hora_salida[1],
+                ),
+            )
+            entrada_utc = (entrada_local + timedelta(hours=5)).replace(
+                tzinfo=datetime_timezone.utc
+            )
+            salida_utc = (salida_local + timedelta(hours=5)).replace(
+                tzinfo=datetime_timezone.utc
+            )
+            return SimpleNamespace(
+                fecha=fecha,
+                hora_entrada=entrada_utc,
+                hora_salida=salida_utc,
+                horas_trabajadas=None,
+            )
+
+        fecha = date(2026, 11, 2)
+        self.assertEqual(
+            horas_nocturnas_en_registro(
+                registro_local(fecha, (13, 0), (21, 40))
+            ),
+            Decimal('2.67'),
+        )
+        self.assertEqual(
+            horas_nocturnas_en_registro(
+                registro_local(fecha, (5, 55), (7, 0))
+            ),
+            Decimal('0.08'),
+        )
+        turno_nocturno = registro_local(fecha, (20, 0), (5, 0))
+        self.assertEqual(
+            horas_nocturnas_en_registro(turno_nocturno),
+            Decimal('8.50'),
+        )
+
+    @override_settings(NOMINA_FECHA_VIGENCIA_ALMUERZO='2026-10-15')
+    def test_feriado_calendario_aplica_recargo_incluso_a_pago_por_dia(self):
+        from gestion_mantenimiento.users.nomina import calcular_periodo
+
+        self.config.valor_dia = Decimal('140000.00')
+        self.config.valor_hora_normal = None
+        self.config.save()
+        fecha = date(2026, 11, 2)
+        CalendarioTecnico.objects.create(
+            usuario=self.user,
+            fecha=fecha,
+            tipo='feriado',
+            horas_esperadas=Decimal('8.00'),
+        )
+        entrada = timezone.make_aware(
+            datetime.combine(fecha, datetime.min.time().replace(hour=8))
+        )
+        RegistroAsistencia.objects.create(
+            usuario=self.user,
+            fecha=fecha,
+            hora_entrada=entrada,
+            hora_salida=entrada + timedelta(hours=8),
+        )
+
+        resultado = calcular_periodo(self.user, fecha, fecha)
+
+        self.assertEqual(resultado['horas_festivas'], Decimal('7.50'))
+        self.assertEqual(
+            resultado['detalles']['monto_recargo_festivo'],
+            112500.0,
+        )
+        self.assertTrue(resultado['detalles']['dias'][0]['festivo'])
+
+    @override_settings(NOMINA_FECHA_VIGENCIA_ALMUERZO='2026-10-15')
+    def test_jornada_diaria_usa_configuracion_y_horas_esperadas_especiales(self):
+        from gestion_mantenimiento.users.nomina import calcular_periodo
+
+        self.config.horas_semana_estandar = 48
+        self.config.save()
+        inicio = date(2026, 11, 2)
+        CalendarioTecnico.objects.create(
+            usuario=self.user,
+            fecha=inicio,
+            tipo='descanso',
+            horas_esperadas=Decimal('4.50'),
+        )
+        entrada = timezone.make_aware(
+            datetime.combine(inicio, datetime.min.time().replace(hour=8))
+        )
+        RegistroAsistencia.objects.create(
+            usuario=self.user,
+            fecha=inicio,
+            hora_entrada=entrada,
+            hora_salida=entrada + timedelta(hours=5),
+        )
+
+        resultado = calcular_periodo(self.user, inicio, inicio)
+
+        self.assertEqual(resultado['limite_diario'], Decimal('8.00'))
+        self.assertEqual(resultado['detalles']['dias'][0]['horas_esperadas'], 4.5)
+        self.assertEqual(resultado['horas_extras_brutas'], Decimal('0.00'))
+        self.assertEqual(resultado['horas_faltantes'], Decimal('0.00'))
 
 
 class DashboardSolicitudesSinTecnicoTests(TestCase):
@@ -1562,3 +1836,51 @@ class RegenerarRecibosTests(TestCase):
         recibo.refresh_from_db()
         self.assertEqual(recibo.estado, 'aprobado')
         self.assertEqual(recibo.bruto, Decimal('100000.00'))
+
+    def test_detalle_recibo_muestra_tabla_diaria_y_desglose_localizado(self):
+        recibo = self._crear_recibo()
+        recibo.bruto = Decimal('1600000.00')
+        recibo.total_descuentos = Decimal('10000.00')
+        recibo.neto = Decimal('1590000.00')
+        recibo.detalles = {
+            'monto_base': 1500000,
+            'monto_extras': 20000,
+            'monto_recargo_nocturno': 50000,
+            'monto_recargo_festivo': 30000,
+            'horas_esperadas': 7.0,
+            'horas_efectivas': 7.5,
+            'horas_extras_brutas': 1.0,
+            'horas_compensadas': 0.5,
+            'dias': [{
+                'fecha': '2026-10-01',
+                'hora_entrada': '08:00',
+                'hora_salida': '16:00',
+                'horas_presencia': 8.0,
+                'almuerzo': 0.5,
+                'horas': 7.5,
+                'horas_faltantes': 0.0,
+                'horas_extras': 1.0,
+                'nocturnas': 0.0,
+                'festivo': False,
+            }],
+            'descuentos': [{
+                'tipo': 'horas_faltantes',
+                'monto': 10000,
+                'descripcion': 'Horas faltantes sin cubrir (0.50 h)',
+            }],
+        }
+        recibo.save()
+
+        response = self.client.get(
+            reverse('nomina_recibo_detalle', args=[recibo.id]),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Detalle diario de asistencia')
+        self.assertContains(response, '08:00')
+        self.assertContains(response, 'Pago base')
+        self.assertContains(response, 'Horas extras netas')
+        self.assertContains(response, 'Recargo nocturno')
+        self.assertContains(response, 'Recargo festivo')
+        self.assertContains(response, 'Horas faltantes sin cubrir')
+        self.assertContains(response, '1.500.000,00')

@@ -18,6 +18,7 @@ ETIQUETAS_DESCUENTO = {
     'fiscal': 'Retención fiscal',
     'seguridad_social': 'Seguridad social',
     'otro': 'Otro',
+    'horas_faltantes': 'Horas faltantes sin cubrir',
 }
 
 
@@ -113,6 +114,25 @@ def _filas_descuento(recibo):
     return filas
 
 
+def _filas_resumen_liquidacion(recibo):
+    detalles = recibo.detalles or {}
+    return [
+        ('Pago base', _formatear_pesos(detalles.get('monto_base'))),
+        ('Horas extras netas', _formatear_pesos(detalles.get('monto_extras'))),
+        (
+            'Recargo nocturno',
+            _formatear_pesos(detalles.get('monto_recargo_nocturno')),
+        ),
+        (
+            'Recargo festivo',
+            _formatear_pesos(detalles.get('monto_recargo_festivo')),
+        ),
+        ('Bruto', _formatear_pesos(recibo.bruto)),
+        ('Descuentos', f"-{_formatear_pesos(recibo.total_descuentos)}"),
+        ('NETO A PAGAR', _formatear_pesos(recibo.neto)),
+    ]
+
+
 def generar_pdf_recibo(recibo):
     """Genera un PDF profesional del recibo de pago en memoria."""
     buffer = BytesIO()
@@ -167,12 +187,32 @@ def generar_pdf_recibo(recibo):
     story.append(info_table)
     story.append(Spacer(1, 12))
 
+    detalles = recibo.detalles or {}
     horas_data = [
-        ['Días trabajados', str(recibo.dias_trabajados),
-         'Horas normales', _formatear_cantidad(recibo.horas_normales)],
-        ['Horas extras', _formatear_cantidad(recibo.horas_extras),
-         'Horas nocturnas', _formatear_cantidad(recibo.horas_nocturnas)],
-        ['Horas festivas', _formatear_cantidad(recibo.horas_festivas), '', ''],
+        [
+            'Días trabajados',
+            str(recibo.dias_trabajados),
+            'Horas esperadas',
+            _formatear_cantidad(detalles.get('horas_esperadas')),
+        ],
+        [
+            'Horas efectivas',
+            _formatear_cantidad(detalles.get('horas_efectivas')),
+            'Extras brutas',
+            _formatear_cantidad(detalles.get('horas_extras_brutas')),
+        ],
+        [
+            'Faltantes compensadas',
+            _formatear_cantidad(detalles.get('horas_compensadas')),
+            'Horas extras netas',
+            _formatear_cantidad(recibo.horas_extras),
+        ],
+        [
+            'Horas nocturnas',
+            _formatear_cantidad(recibo.horas_nocturnas),
+            'Horas festivas',
+            _formatear_cantidad(recibo.horas_festivas),
+        ],
     ]
     horas_table = Table(
         horas_data,
@@ -248,10 +288,7 @@ def generar_pdf_recibo(recibo):
         story.append(descuentos_table)
         story.append(Spacer(1, 6))
 
-    resumen_data = [
-        ['Total descuentos', f"-{_formatear_pesos(recibo.total_descuentos)}"],
-        ['NETO A PAGAR', _formatear_pesos(recibo.neto)],
-    ]
+    resumen_data = _filas_resumen_liquidacion(recibo)
     resumen_table = Table(resumen_data, colWidths=[5 * inch, 2 * inch])
     resumen_table.setStyle(TableStyle([
         ('FONTNAME', (0, 0), (-1, -1), 'Helvetica-Bold'),
@@ -260,6 +297,7 @@ def generar_pdf_recibo(recibo):
         ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
         ('TOPPADDING', (0, 0), (-1, -1), 6),
         ('LINEABOVE', (0, 0), (-1, 0), 0.5, colors.HexColor('#cbd5e1')),
+        ('LINEABOVE', (0, -1), (-1, -1), 1, colors.HexColor('#059669')),
         ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#d1fae5')),
         ('TEXTCOLOR', (0, -1), (-1, -1), colors.HexColor('#065f46')),
         ('FONTSIZE', (0, -1), (-1, -1), 12),

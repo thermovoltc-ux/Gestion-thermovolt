@@ -1012,7 +1012,7 @@ def nomina_recibo_recalcular(request, recibo_id):
     try:
         with transaction.atomic():
             recibo = get_object_or_404(
-                ReciboPago.objects.select_for_update().select_related('usuario'),
+                ReciboPago.objects.select_for_update(of=('self',)).select_related('usuario'),
                 id=recibo_id,
             )
             if recibo.estado != 'borrador':
