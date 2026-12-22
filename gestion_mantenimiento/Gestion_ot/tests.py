@@ -5,8 +5,11 @@ from io import StringIO
 from html.parser import HTMLParser
 import json
 import os
+import re
+import tempfile
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from PIL import Image as PILImage
 
 from django.db import IntegrityError, connection
 from django.db.models import QuerySet
@@ -20,6 +23,7 @@ from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.datastructures import MultiValueDict
 from dateutil.relativedelta import relativedelta
 
 from gestion_mantenimiento.almacen.models import (
@@ -33,6 +37,7 @@ from gestion_mantenimiento.Activos.models import CentroOperaciones, Equipo, Ubic
 from gestion_mantenimiento.Gestion_ot.models import (
     CierreOt,
     Estado,
+    ImagenCierreOt,
     InformeDriveArchivo,
     Material,
     MaterialOT,
@@ -44,7 +49,7 @@ from gestion_mantenimiento.Gestion_ot.models import (
 )
 from gestion_mantenimiento.notificaciones.models import Notificacion
 from gestion_mantenimiento.users.models import Cliente, PerfilUsuario
-from gestion_mantenimiento.Gestion_ot import views
+from gestion_mantenimiento.Gestion_ot import plantilla_utils, views
 from gestion_mantenimiento.Gestion_ot.plantilla_utils import _obtener_imagen_temporal
 from gestion_mantenimiento.Gestion_ot.storage import GoogleDriveMediaStorage
 from gestion_mantenimiento.solicitudes.models import Solicitud
@@ -2523,13 +2528,21 @@ class MaterialOTAjaxTests(TestCase):
         rendered = response.content.decode()
         self.assertContains(response, 'Agregar Material / Repuesto')
         self.assertContains(response, 'accept="image/*,application/pdf"')
+        for field_name in ('imagenes_antes', 'imagenes_despues'):
+            input_match = re.search(
+                rf'<input\b[^>]*\bname="{field_name}"[^>]*>',
+                rendered,
+            )
+            self.assertIsNotNone(input_match)
+            self.assertIn('accept="image/*"', input_match.group(0))
+            self.assertIn('multiple', input_match.group(0))
         self.assertNotContains(response, 'capture="environment"')
         self.assertContains(response, 'Rodamiento')
         self.assertContains(response, 'materiales_ot.js')
         self.assertEqual(rendered.count('id="modal-agregar-material"'), 1)
         self.assertEqual(rendered.count('id="btn-guardar-material"'), 1)
         self.assertEqual(
-            rendered.count('src="/static/js/cierre_ot.js"'),
+            rendered.count('src="/static/js/cierre_ot.js?v=20261222-r1"'),
             1,
         )
         self.assertEqual(
@@ -2744,17 +2757,20 @@ class GoogleDriveMediaStorageTests(TestCase):
             costo_real='10.00',
             foto_factura='drive/pdf-file-id/file.png',
         ).foto_factura
+        image_bytes = BytesIO()
+        PILImage.new('RGB', (12, 8), (20, 40, 60)).save(image_bytes, format='PNG')
         with patch(
             'gestion_mantenimiento.Gestion_ot.drive_utils.descargar_archivo_privado_drive',
-            return_value=BytesIO(b'private-image-for-template'),
+            return_value=BytesIO(image_bytes.getvalue()),
         ):
             template_image_path, is_temp = _obtener_imagen_temporal(
                 template_file_field
             )
 
         self.assertTrue(is_temp)
-        with open(template_image_path, 'rb') as image_file:
-            self.assertEqual(image_file.read(), b'private-image-for-template')
+        with PILImage.open(template_image_path) as normalized_image:
+            self.assertEqual(normalized_image.format, 'JPEG')
+            self.assertEqual(normalized_image.mode, 'RGB')
         os.remove(template_image_path)
 
     @override_settings(
@@ -2816,6 +2832,254 @@ class GoogleDriveMediaStorageTests(TestCase):
                 reverse('drive_media', args=['private-file-id'])
             )
             self.assertEqual(response.status_code, 404)
+
+
+class ImagenCierreOtReliabilityTests(TestCase):
+    def setUp(self):
+        self.ubicacion = Ubicacion.objects.create(
+            nombre='Ubicación fotos OT',
+            codigo='UBI-FOTOS-OT',
+        )
+        self.equipo = Equipo.objects.create(
+            nombre='Equipo fotos OT',
+            codigo='EQ-FOTOS-OT',
+            ubicacion=self.ubicacion,
+        )
+        estado, _ = Estado.objects.get_or_create(nombre='en proceso')
+        solicitud = Solicitud.objects.create(
+            creado_por='photo-test',
+            descripcion_problema='Prueba de varias fotos',
+            equipo=self.equipo,
+            ubicacion=self.ubicacion,
+            estado=estado,
+        )
+        orden = OrdenTrabajo.objects.create(
+            solicitud=solicitud,
+            tecnico_asignado='photo-test',
+            estado=estado,
+        )
+        self.cierre_ot = CierreOt.objects.create(orden_trabajo=orden)
+        self.proceso = ProcesoInforme.objects.create(cierre_ot=self.cierre_ot)
+
+    @staticmethod
+    def _image_bytes(color, image_format='JPEG', size=(96, 64), mode='RGB', exif=None):
+        image = PILImage.new(mode, size, color)
+        output = BytesIO()
+        save_options = {'format': image_format}
+        if image_format.upper() in ('JPEG', 'WEBP'):
+            save_options['quality'] = 88
+        if exif is not None:
+            save_options['exif'] = exif
+        image.save(output, **save_options)
+        return output.getvalue()
+
+    @staticmethod
+    def _request_with_images(before=(), after=(), before_fallback=None, after_fallback=None):
+        files = MultiValueDict()
+        files.setlist('imagenes_antes', list(before))
+        files.setlist('imagenes_despues', list(after))
+        post = {
+            'imagenes_antes_originales': json.dumps(
+                before_fallback if before_fallback is not None else [False] * len(before)
+            ),
+            'imagenes_despues_originales': json.dumps(
+                after_fallback if after_fallback is not None else [False] * len(after)
+            ),
+        }
+        return SimpleNamespace(FILES=files, POST=post)
+
+    def _upload(self, name, content, content_type='image/jpeg'):
+        return SimpleUploadedFile(name, content, content_type=content_type)
+
+    def _local_media_settings(self, media_root):
+        return override_settings(
+            MEDIA_ROOT=media_root,
+            GOOGLE_DRIVE_MEDIA_ENABLED=False,
+            RAILWAY_ENVIRONMENT='',
+        )
+
+    def test_twelve_before_and_after_photos_are_saved_and_all_embedded_in_pdf(self):
+        before = [
+            self._upload(
+                'image.jpg',
+                self._image_bytes(
+                    (index * 17, index * 13 + 1, 200 - index * 7),
+                ),
+            )
+            for index in range(12)
+        ]
+        after = [
+            self._upload(
+                'image.jpg',
+                self._image_bytes(
+                    (200 - index * 11, index * 19, index * 9 + 2),
+                ),
+            )
+            for index in range(12)
+        ]
+        request = self._request_with_images(before, after)
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with self._local_media_settings(media_root):
+                total = views._guardar_imagenes_del_post(
+                    self.cierre_ot,
+                    request,
+                    self.proceso,
+                )
+                images = list(self.cierre_ot.imagenes.order_by('id'))
+
+                self.assertEqual(total, 24)
+                self.assertEqual(len(images), 24)
+                self.assertEqual(
+                    [image.tipo for image in images],
+                    ['antes'] * 12 + ['despues'] * 12,
+                )
+                self.assertEqual(len({image.sha256 for image in images}), 24)
+                self.proceso.refresh_from_db()
+                self.assertEqual(self.proceso.expected_images, 24)
+                self.assertEqual(self.proceso.confirmed_images, 24)
+
+                paragraph_texts = []
+                original_paragraph = plantilla_utils.Paragraph
+
+                def capture_paragraph(text, *args, **kwargs):
+                    paragraph_texts.append(str(text))
+                    return original_paragraph(text, *args, **kwargs)
+
+                temporary_paths = []
+                original_named_temporary_file = tempfile.NamedTemporaryFile
+
+                def capture_temporary_file(*args, **kwargs):
+                    temporary_file = original_named_temporary_file(*args, **kwargs)
+                    temporary_paths.append(temporary_file.name)
+                    return temporary_file
+
+                with patch.dict(os.environ, {'INFORME_MAX_FOTOS_POR_TIPO': ''}), patch.object(
+                    plantilla_utils,
+                    'Paragraph',
+                    side_effect=capture_paragraph,
+                ), patch.object(
+                    plantilla_utils.tempfile,
+                    'NamedTemporaryFile',
+                    side_effect=capture_temporary_file,
+                ), self.assertLogs(
+                    'gestion_mantenimiento.Gestion_ot.plantilla_utils',
+                    level='INFO',
+                ) as captured_logs:
+                    pdf_buffer = plantilla_utils.generar_pdf_desde_plantilla(self.cierre_ot)
+
+                self.assertIsNotNone(pdf_buffer)
+                pdf_bytes = pdf_buffer.getvalue()
+                self.assertTrue(pdf_bytes.startswith(b'%PDF'))
+                self.assertIn(b'%%EOF', pdf_bytes[-1024:])
+                self.assertGreaterEqual(pdf_bytes.count(b'/Subtype /Image'), 24)
+                self.assertGreaterEqual(
+                    len(re.findall(rb'/Type\s*/Page\b', pdf_bytes)),
+                    2,
+                )
+                self.assertIn('FOTOS ANTES DEL TRABAJO', paragraph_texts)
+                self.assertIn('FOTOS DESPUÉS DEL TRABAJO', paragraph_texts)
+                log_messages = [record.getMessage() for record in captured_logs.records]
+                self.assertEqual(
+                    sum('Imagen ANTES agregada' in message for message in log_messages),
+                    12,
+                )
+                self.assertEqual(
+                    sum('Imagen DESPUES agregada' in message for message in log_messages),
+                    12,
+                )
+                self.assertEqual(len(temporary_paths), 24)
+                self.assertTrue(all(not os.path.exists(path) for path in temporary_paths))
+
+    def test_same_name_different_content_is_kept_and_identical_hash_is_deduplicated(self):
+        first_content = self._image_bytes((10, 20, 30))
+        different_content = self._image_bytes((40, 50, 60))
+        request = self._request_with_images([
+            self._upload('image.jpg', first_content),
+            self._upload('image.jpg', different_content),
+            self._upload('image.jpg', first_content),
+        ])
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with self._local_media_settings(media_root):
+                total = views._guardar_imagenes_del_post(
+                    self.cierre_ot,
+                    request,
+                    self.proceso,
+                )
+
+                self.assertEqual(total, 2)
+                saved = list(self.cierre_ot.imagenes.filter(tipo='antes').order_by('id'))
+                self.assertEqual(len(saved), 2)
+                self.assertNotEqual(saved[0].sha256, saved[1].sha256)
+
+                retry = self._request_with_images([
+                    self._upload('image.jpg', first_content),
+                ])
+                total_after_retry = views._guardar_imagenes_del_post(
+                    self.cierre_ot,
+                    retry,
+                    self.proceso,
+                )
+                self.assertEqual(total_after_retry, 2)
+                self.assertEqual(self.cierre_ot.imagenes.count(), 2)
+
+                incoming = self._upload('image.jpg', first_content)
+                self.assertTrue(
+                    views._imagen_duplicada(
+                        self.cierre_ot,
+                        incoming,
+                        'antes',
+                    )
+                )
+                self.assertEqual(incoming.tell(), 0)
+
+    def test_exif_rgba_and_webp_images_are_normalized_and_render_in_pdf(self):
+        exif = PILImage.Exif()
+        exif[274] = 6
+        rotated_jpeg = self._image_bytes(
+            (30, 80, 120),
+            size=(80, 40),
+            exif=exif,
+        )
+        transparent_png = self._image_bytes(
+            (255, 0, 0, 0),
+            image_format='PNG',
+            mode='RGBA',
+        )
+        webp_photo = self._image_bytes(
+            (10, 180, 90),
+            image_format='WEBP',
+        )
+        request = self._request_with_images([
+            self._upload('rotated.jpg', rotated_jpeg),
+            self._upload('transparent.png', transparent_png, 'image/png'),
+            self._upload('camera.webp', webp_photo, 'image/webp'),
+        ])
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with self._local_media_settings(media_root):
+                views._guardar_imagenes_del_post(self.cierre_ot, request, self.proceso)
+                images = list(self.cierre_ot.imagenes.filter(tipo='antes').order_by('id'))
+
+                normalized_images = []
+                for image_record in images:
+                    with image_record.imagen.open('rb') as image_file:
+                        with PILImage.open(image_file) as normalized:
+                            normalized.load()
+                            normalized_images.append(
+                                (normalized.format, normalized.mode, normalized.size, normalized.getpixel((0, 0)))
+                            )
+
+                self.assertEqual(len(normalized_images), 3)
+                self.assertTrue(all(image[0] == 'JPEG' for image in normalized_images))
+                self.assertTrue(all(image[1] == 'RGB' for image in normalized_images))
+                self.assertEqual(normalized_images[0][2], (40, 80))
+                self.assertTrue(all(channel >= 245 for channel in normalized_images[1][3]))
+
+                pdf_buffer = plantilla_utils.generar_pdf_desde_plantilla(self.cierre_ot)
+                self.assertIsNotNone(pdf_buffer)
+                self.assertTrue(pdf_buffer.getvalue().startswith(b'%PDF'))
 
 
 class RentabilidadAdminTests(TestCase):

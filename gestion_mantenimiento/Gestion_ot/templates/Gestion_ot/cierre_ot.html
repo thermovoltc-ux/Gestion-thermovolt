@@ -171,6 +171,8 @@
                     <div class="cierre-ot-form-group">
                         {{ form_antes.imagenes_antes }}
                     </div>
+                    <input type="hidden" name="imagenes_antes_originales" value="[]">
+                    <div class="cierre-ot-image-gallery" data-image-gallery="imagenes_antes"></div>
                 </div>
             </div>
             <div class="columna columna-imagenes">
@@ -179,6 +181,8 @@
                     <div class="cierre-ot-form-group">
                         {{ form_despues.imagenes_despues }}
                     </div>
+                    <input type="hidden" name="imagenes_despues_originales" value="[]">
+                    <div class="cierre-ot-image-gallery" data-image-gallery="imagenes_despues"></div>
                 </div>
             </div>
         </div>
@@ -275,6 +279,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/cierre_ot.js' %}"></script>
+<script src="{% static 'js/cierre_ot.js' %}?v=20261222-r1"></script>
 <script src="{% static 'js/materiales_ot.js' %}?v=20261212-r6"></script>
 {% endblock %}

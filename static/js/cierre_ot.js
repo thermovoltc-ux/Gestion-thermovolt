@@ -197,12 +197,17 @@ document.addEventListener('DOMContentLoaded', function() {
         'input[type="file"][name="imagenes_antes"], input[type="file"][name="imagenes_despues"]'
     ));
     const pendingImageInputs = new Set();
-    const imageCompressionErrors = new Set();
-    const imageCompressionVersions = new WeakMap();
+    const pendingImageBatches = new Map();
+    const imageSyncErrors = new Set();
     const imageStatusElements = new Map();
+    const imageGalleryElements = new Map();
+    const imageFallbackFields = new Map();
+    const imageStates = new Map();
     let imageCompressionQueue = Promise.resolve();
     const maxImageDimension = 1280;
-    const jpegQuality = 0.7;
+    const jpegQuality = 0.72;
+    const maxImageBytes = 15 * 1024 * 1024;
+    const imageExtensions = /\.(jpe?g|png|webp|heic|heif)$/i;
 
     function formatFileSize(bytes) {
         if (bytes < 1024 * 1024) {
@@ -211,7 +216,7 @@ document.addEventListener('DOMContentLoaded', function() {
         return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
     }
 
-    function setImageStatus(input, message, type, allowSkip) {
+    function setImageStatus(input, message, type) {
         const status = imageStatusElements.get(input);
         if (!status) {
             return;
@@ -220,24 +225,136 @@ document.addEventListener('DOMContentLoaded', function() {
         status.replaceChildren(document.createTextNode(message));
         status.hidden = !message;
         status.className = `cierre-ot-alert cierre-ot-alert-${type}`;
+    }
 
-        if (allowSkip) {
-            status.appendChild(document.createTextNode(' '));
-            const skipButton = document.createElement('button');
-            skipButton.type = 'button';
-            skipButton.className = 'cierre-ot-btn cierre-ot-btn-secondary';
-            skipButton.textContent = 'Continuar sin estas fotos';
-            skipButton.addEventListener('click', function() {
-                imageCompressionErrors.delete(input);
-                setImageStatus(
-                    input,
-                    'Se continuará sin las fotos que no se pudieron comprimir.',
-                    'warning',
-                    false
-                );
-            });
-            status.appendChild(skipButton);
+    function fileIdentity(file) {
+        return `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
+    }
+
+    function imageFileError(file) {
+        if (!file.size) {
+            return 'El archivo está vacío.';
         }
+        if (file.size > maxImageBytes) {
+            return `El archivo supera el máximo de ${formatFileSize(maxImageBytes)}.`;
+        }
+        if (!(file.type && file.type.startsWith('image/')) && !imageExtensions.test(file.name)) {
+            return 'El archivo no tiene un tipo o extensión de imagen permitidos.';
+        }
+        return '';
+    }
+
+    function setInputFiles(input) {
+        const state = imageStates.get(input);
+        const transfer = new DataTransfer();
+        state.entries.forEach(entry => transfer.items.add(entry.file));
+        input.files = transfer.files;
+
+        const fallbackField = imageFallbackFields.get(input);
+        if (fallbackField) {
+            fallbackField.value = JSON.stringify(
+                state.entries.map(entry => Boolean(entry.normalizeOnServer))
+            );
+        }
+        imageSyncErrors.delete(input);
+    }
+
+    function updateImageSummary(input, type, message) {
+        const state = imageStates.get(input);
+        const label = input.name === 'imagenes_antes' ? 'antes' : 'después';
+        const totalSize = state.entries.reduce((total, entry) => total + entry.file.size, 0);
+        state.summary.textContent = `${state.entries.length} fotos de ${label} listas — tamaño total: ${formatFileSize(totalSize)}.`;
+        const rejectedMessage = state.rejectedFiles.length
+            ? ` Se rechazaron archivos inválidos: ${state.rejectedFiles.join(' ')}`
+            : '';
+        setImageStatus(
+            input,
+            `${message || state.summary.textContent}${rejectedMessage}`,
+            state.rejectedFiles.length ? 'warning' : (type || 'success')
+        );
+    }
+
+    function renderImageGallery(input) {
+        const state = imageStates.get(input);
+        const gallery = imageGalleryElements.get(input);
+        gallery.replaceChildren();
+
+        state.entries.forEach(function(entry, index) {
+            const card = document.createElement('div');
+            card.className = 'cierre-ot-image-card';
+
+            if (entry.previewUrl) {
+                const preview = document.createElement('img');
+                preview.src = entry.previewUrl;
+                preview.alt = `Vista previa ${index + 1}: ${entry.file.name}`;
+                preview.loading = 'lazy';
+                card.appendChild(preview);
+            }
+
+            const number = document.createElement('span');
+            number.className = 'cierre-ot-image-number';
+            number.textContent = `#${index + 1}`;
+            card.appendChild(number);
+
+            const details = document.createElement('span');
+            details.className = 'cierre-ot-image-name';
+            details.textContent = `${entry.file.name} — ${formatFileSize(entry.file.size)}${entry.normalizeOnServer ? ' — original para normalizar' : ''}`;
+            details.title = details.textContent;
+            card.appendChild(details);
+
+            const removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.className = 'cierre-ot-image-remove';
+            removeButton.textContent = '✕';
+            removeButton.setAttribute('aria-label', `Quitar foto ${index + 1}: ${entry.file.name}`);
+            removeButton.addEventListener('click', function() {
+                const entryIndex = state.entries.indexOf(entry);
+                if (entryIndex < 0) {
+                    return;
+                }
+                if (entry.previewUrl) {
+                    URL.revokeObjectURL(entry.previewUrl);
+                }
+                state.entries.splice(entryIndex, 1);
+                try {
+                    setInputFiles(input);
+                } catch (error) {
+                    imageSyncErrors.add(input);
+                    setImageStatus(input, `No se pudo actualizar la lista de fotos: ${error.message}`, 'error');
+                }
+                renderImageGallery(input);
+                updateImageSummary(input);
+            });
+            card.appendChild(removeButton);
+            gallery.appendChild(card);
+        });
+
+        state.summary.className = 'cierre-ot-image-gallery-summary';
+        gallery.appendChild(state.summary);
+
+        const clearButton = document.createElement('button');
+        clearButton.type = 'button';
+        clearButton.className = 'cierre-ot-image-clear';
+        clearButton.textContent = 'Vaciar sección';
+        clearButton.disabled = state.entries.length === 0;
+        clearButton.addEventListener('click', function() {
+            state.entries.forEach(entry => {
+                if (entry.previewUrl) {
+                    URL.revokeObjectURL(entry.previewUrl);
+                }
+            });
+            state.entries = [];
+            try {
+                setInputFiles(input);
+            } catch (error) {
+                imageSyncErrors.add(input);
+                setImageStatus(input, `No se pudo vaciar la sección: ${error.message}`, 'error');
+            }
+            renderImageGallery(input);
+            updateImageSummary(input);
+        });
+        gallery.appendChild(clearButton);
+        updateImageSummary(input);
     }
 
     function loadImageFile(file) {
@@ -300,7 +417,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const blob = await canvasToJpegBlob(canvas);
             if (blob.size >= file.size) {
-                return { file: file, reduced: false };
+                return { file: file, reduced: false, normalizeOnServer: true };
             }
 
             const baseName = file.name.replace(/\.[^.]+$/, '') || 'foto';
@@ -309,7 +426,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     type: 'image/jpeg',
                     lastModified: file.lastModified
                 }),
-                reduced: true
+                reduced: true,
+                normalizeOnServer: false
             };
         } finally {
             canvas.width = 0;
@@ -317,96 +435,80 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    async function compressSelectedImages(input, files, version) {
+    async function compressSelectedImages(input, entries) {
         try {
-            if (imageCompressionVersions.get(input) !== version) {
-                return;
-            }
-
-            let transfer;
-            try {
-                if (typeof DataTransfer === 'undefined') {
-                    throw new Error('Este navegador no permite preparar la lista de archivos comprimidos.');
-                }
-                transfer = new DataTransfer();
-            } catch (error) {
-                throw new Error('Este navegador no permite reemplazar las fotos por sus versiones comprimidas.');
-            }
-
-            const readyFiles = [];
-            const omittedFiles = [];
-            let reducedCount = 0;
-            const originalSize = files.reduce((total, file) => total + file.size, 0);
-
-            for (let index = 0; index < files.length; index += 1) {
-                if (imageCompressionVersions.get(input) !== version) {
-                    return;
-                }
-
+            for (let index = 0; index < entries.length; index += 1) {
+                const entry = entries[index];
                 setImageStatus(
                     input,
-                    `Comprimiendo foto ${index + 1} de ${files.length}...`,
-                    'info',
-                    false
+                    `Comprimiendo foto ${index + 1} de ${entries.length}...`,
+                    'info'
                 );
 
                 try {
-                    const result = await compressImageFile(files[index]);
-                    readyFiles.push(result.file);
-                    if (result.reduced) {
-                        reducedCount += 1;
+                    const result = await compressImageFile(entry.file);
+                    if (result.file !== entry.file) {
+                        if (entry.previewUrl) {
+                            URL.revokeObjectURL(entry.previewUrl);
+                        }
+                        entry.file = result.file;
+                        entry.previewUrl = URL.createObjectURL(result.file);
                     }
+                    entry.normalizeOnServer = result.normalizeOnServer;
                 } catch (error) {
-                    console.error(`No se pudo comprimir "${files[index].name}":`, error);
-                    omittedFiles.push(files[index].name);
+                    entry.normalizeOnServer = true;
+                    console.warn(
+                        `Se conservará el original "${entry.file.name}" para normalizarlo en el servidor:`,
+                        error
+                    );
                 }
-            }
-
-            if (imageCompressionVersions.get(input) !== version) {
-                return;
-            }
-
-            readyFiles.forEach(file => transfer.items.add(file));
-            input.files = transfer.files;
-            const readySize = readyFiles.reduce((total, file) => total + file.size, 0);
-            const label = input.name === 'imagenes_antes' ? 'antes' : 'después';
-            const summary = `Fotos de ${label}: ${readyFiles.length} de ${files.length} listas; ${reducedCount} reducidas. Tamaño: ${formatFileSize(originalSize)} → ${formatFileSize(readySize)}.`;
-
-            if (omittedFiles.length) {
-                imageCompressionErrors.add(input);
-                setImageStatus(
-                    input,
-                    `${summary} No se incluirán: ${omittedFiles.join(', ')}. Vuelve a seleccionarlas o confirma que deseas continuar sin ellas.`,
-                    'error',
-                    true
-                );
-            } else {
-                imageCompressionErrors.delete(input);
-                setImageStatus(input, summary, 'success', false);
             }
         } catch (error) {
-            if (imageCompressionVersions.get(input) === version) {
-                input.value = '';
-                imageCompressionErrors.add(input);
-                console.error('Error preparando las fotos para el cierre de OT:', error);
-                setImageStatus(
-                    input,
-                    `${error.message} No se enviarán los archivos originales. Vuelve a seleccionarlos o continúa sin estas fotos.`,
-                    'error',
-                    true
-                );
-            }
+            entries.forEach(entry => {
+                entry.normalizeOnServer = true;
+            });
+            console.error('Error preparando las fotos; se conservarán los originales:', error);
+            setImageStatus(
+                input,
+                `Se conservarán las fotos originales para normalizarlas en el servidor. ${error.message}`,
+                'warning'
+            );
         } finally {
-            if (imageCompressionVersions.get(input) === version) {
+            try {
+                setInputFiles(input);
+                renderImageGallery(input);
+                const originalCount = imageStates.get(input).entries.filter(
+                    entry => entry.normalizeOnServer
+                ).length;
+                const label = input.name === 'imagenes_antes' ? 'antes' : 'después';
+                const originalMessage = originalCount
+                    ? ` ${originalCount} foto(s) se enviarán originales para normalizar en el servidor.`
+                    : '';
+                updateImageSummary(
+                    input,
+                    'success',
+                    `${imageStates.get(input).summary.textContent}${originalMessage}`
+                );
+            } catch (error) {
+                imageSyncErrors.add(input);
+                setImageStatus(input, `No se pudo sincronizar la lista de fotos: ${error.message}`, 'error');
+            }
+
+            const remainingBatches = (pendingImageBatches.get(input) || 1) - 1;
+            if (remainingBatches <= 0) {
+                pendingImageBatches.delete(input);
                 pendingImageInputs.delete(input);
-                if (!formSubmitting) {
-                    submitButton.disabled = pendingImageInputs.size > 0;
-                }
+            } else {
+                pendingImageBatches.set(input, remainingBatches);
+            }
+            if (!formSubmitting) {
+                submitButton.disabled = pendingImageInputs.size > 0;
             }
         }
     }
 
     imageInputs.forEach(input => {
+        const section = input.closest('.cierre-ot-image-upload-section');
         const status = document.createElement('div');
         status.className = 'cierre-ot-alert cierre-ot-alert-info';
         status.hidden = true;
@@ -414,54 +516,95 @@ document.addEventListener('DOMContentLoaded', function() {
         status.setAttribute('aria-live', 'polite');
         status.style.marginTop = '10px';
 
-        const inputGroup = input.closest('.cierre-ot-form-group');
-        if (inputGroup) {
-            inputGroup.insertAdjacentElement('afterend', status);
-        } else {
-            input.insertAdjacentElement('afterend', status);
-        }
+        const gallery = section.querySelector(`[data-image-gallery="${input.name}"]`);
+        const fallbackField = form.querySelector(`[name="${input.name}_originales"]`);
+        const summary = document.createElement('span');
+        const state = { entries: [], rejectedFiles: [], summary: summary };
         imageStatusElements.set(input, status);
+        imageGalleryElements.set(input, gallery);
+        imageFallbackFields.set(input, fallbackField);
+        imageStates.set(input, state);
+        input.closest('.cierre-ot-form-group').insertAdjacentElement('afterend', status);
+        renderImageGallery(input);
 
         input.addEventListener('change', function() {
-            const version = (imageCompressionVersions.get(input) || 0) + 1;
-            imageCompressionVersions.set(input, version);
-            const files = Array.from(input.files || []);
-            imageCompressionErrors.delete(input);
+            const selectedFiles = Array.from(input.files || []);
 
-            if (!files.length) {
-                pendingImageInputs.delete(input);
-                setImageStatus(input, '', 'info', false);
-                if (!formSubmitting) {
-                    submitButton.disabled = pendingImageInputs.size > 0;
+            if (!selectedFiles.length) {
+                try {
+                    setInputFiles(input);
+                    renderImageGallery(input);
+                    updateImageSummary(input);
+                } catch (error) {
+                    imageSyncErrors.add(input);
+                    setImageStatus(input, `No se pudo restaurar la lista acumulada: ${error.message}`, 'error');
                 }
                 return;
             }
 
+            const existingKeys = new Set(
+                imageStates.get(input).entries.map(entry => entry.identity)
+            );
+            const newEntries = [];
+            const rejectedFiles = [];
+            imageStates.get(input).rejectedFiles = rejectedFiles;
+
+            selectedFiles.forEach(file => {
+                const error = imageFileError(file);
+                if (error) {
+                    rejectedFiles.push(`${file.name}: ${error}`);
+                    return;
+                }
+
+                const identity = fileIdentity(file);
+                if (existingKeys.has(identity)) {
+                    return;
+                }
+                existingKeys.add(identity);
+                const entry = {
+                    file: file,
+                    identity: identity,
+                    normalizeOnServer: true,
+                    previewUrl: URL.createObjectURL(file)
+                };
+                imageStates.get(input).entries.push(entry);
+                newEntries.push(entry);
+            });
+
+            try {
+                setInputFiles(input);
+                renderImageGallery(input);
+            } catch (error) {
+                imageSyncErrors.add(input);
+                setImageStatus(input, `No se pudo sincronizar la lista de fotos: ${error.message}`, 'error');
+                return;
+            }
+
+            if (!newEntries.length) {
+                const message = rejectedFiles.length
+                    ? imageStates.get(input).summary.textContent
+                    : 'Esas fotos ya estaban agregadas en esta sección.';
+                updateImageSummary(input, rejectedFiles.length ? 'warning' : 'success', message);
+                return;
+            }
+
             pendingImageInputs.add(input);
+            pendingImageBatches.set(input, (pendingImageBatches.get(input) || 0) + 1);
             submitButton.disabled = true;
-            setImageStatus(input, 'En cola para comprimir las imágenes...', 'info', false);
+            const label = input.name === 'imagenes_antes' ? 'antes' : 'después';
+            setImageStatus(input, `Comprimiendo ${newEntries.length} foto(s) nuevas de ${label}...`, 'info');
 
             const task = imageCompressionQueue.then(
-                () => compressSelectedImages(input, files, version),
-                () => compressSelectedImages(input, files, version)
+                () => compressSelectedImages(input, newEntries),
+                () => compressSelectedImages(input, newEntries)
             );
             imageCompressionQueue = task.catch(error => {
                 console.error('Error inesperado en la cola de compresión:', error);
-                if (imageCompressionVersions.get(input) === version) {
-                    input.value = '';
-                    pendingImageInputs.delete(input);
-                    imageCompressionErrors.add(input);
-                    setImageStatus(
-                        input,
-                        `No se pudieron preparar las fotos: ${error.message}. No se enviarán los archivos originales.`,
-                        'error',
-                        true
-                    );
-                    if (!formSubmitting) {
-                        submitButton.disabled = pendingImageInputs.size > 0;
-                    }
-                }
             });
+
+            if (rejectedFiles.length) {
+                setImageStatus(input, `Se rechazaron archivos inválidos: ${rejectedFiles.join(' ')}`, 'warning');
+            }
         });
     });
 
@@ -768,6 +911,17 @@ document.addEventListener('DOMContentLoaded', function() {
     restoreDraft();
 
     form.addEventListener('submit', function(e) {
+        try {
+            imageInputs.forEach(setInputFiles);
+        } catch (error) {
+            e.preventDefault();
+            imageInputs.forEach(input => imageSyncErrors.add(input));
+            if (statusDiv) {
+                statusDiv.textContent = `No se pudo preparar la lista completa de fotos: ${error.message}`;
+            }
+            return;
+        }
+
         if (pendingImageInputs.size > 0) {
             e.preventDefault();
             if (statusDiv) {
@@ -776,10 +930,10 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        if (imageCompressionErrors.size > 0) {
+        if (imageSyncErrors.size > 0) {
             e.preventDefault();
             if (statusDiv) {
-                statusDiv.textContent = 'Revisa las fotos que no se pudieron comprimir antes de enviar.';
+                statusDiv.textContent = 'No se pudo sincronizar la lista de fotos. Vuelve a seleccionar las fotos afectadas antes de enviar.';
             }
             return;
         }

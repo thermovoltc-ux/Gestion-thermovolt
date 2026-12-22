@@ -11,8 +11,10 @@ import logging
 import requests
 import tempfile
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from PIL import Image as PILImage
+from PIL import Image as PILImage, ImageOps
+from pillow_heif import register_heif_opener
 
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.units import inch
@@ -21,10 +23,11 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib import colors
 from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, 
-    PageBreak, Image as PlatypusImage
+    PageBreak, Image as PlatypusImage, KeepTogether
 )
 
 logger = logging.getLogger(__name__)
+register_heif_opener()
 
 
 def _limpiar_texto(texto):
@@ -51,101 +54,56 @@ def _limpiar_texto(texto):
 
 def _obtener_imagen_temporal(file_field_o_url):
     """
-    Obtiene ruta temporal de una imagen desde FileField, URL, data URL o base64
+    Obtiene una copia JPEG normalizada en un archivo temporal desde FileField o URL.
     """
     if not file_field_o_url:
         return None, False
-    
+
+    image_data = None
+    temporary_path = None
     try:
-        # Manejar data URLs (data:image/png;base64,...)
         if isinstance(file_field_o_url, str) and file_field_o_url.startswith('data:image'):
-            try:
-                # Extraer la parte base64
-                if ',' in file_field_o_url:
-                    header, encoded = file_field_o_url.split(',', 1)
-                else:
-                    encoded = file_field_o_url
-                
-                # Decodificar
-                image_data = base64.b64decode(encoded)
-                
-                # Crear imagen temporal
-                img = PILImage.open(io.BytesIO(image_data))
-                logger.info(f"✅ Imagen decodificada - Modo: {img.mode}, Tamaño: {img.size}")
-                
-                # Manejar transparencia si es RGBA
-                if img.mode == 'RGBA':
-                    logger.info("Detectado RGBA - Reemplazando transparencia con fondo blanco")
-                    white_bg = PILImage.new('RGB', img.size, (255, 255, 255))
-                    white_bg.paste(img, mask=img.split()[3])  # split()[3] es el canal alpha
-                    img = white_bg
-                elif img.mode != 'RGB':
-                    img = img.convert('RGB')
-                    logger.info(f"Convertido a RGB desde {img.mode}")
-
-                # Reducir resolución solo si es muy grande y guardar en JPEG con calidad alta
-                max_width = 2400
-                if img.width > max_width:
-                    ratio = max_width / float(img.width)
-                    new_height = max(1, int(img.height * ratio))
-                    try:
-                        img = img.resize((max_width, new_height), PILImage.LANCZOS)
-                        logger.info(f"Imagen redimensionada a: {img.size}")
-                    except Exception:
-                        logger.warning("No se pudo redimensionar la imagen, se guardará tal cual")
-
-                # Guardar como JPEG de alta calidad
-                with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as tmp:
-                    try:
-                        img.save(tmp.name, format='JPEG', quality=90, optimize=True)
-                        try:
-                            new_size = os.path.getsize(tmp.name)
-                            logger.info(f"✅ Data URL procesada y guardada en: {tmp.name} ({new_size} bytes)")
-                        except Exception:
-                            logger.info(f"✅ Data URL procesada y guardada en: {tmp.name}")
-                        return tmp.name, True
-                    except Exception as e:
-                        logger.warning(f"Fallo al guardar como JPEG: {e}, intentando PNG")
-                        img.save(tmp.name, format='PNG', optimize=True)
-                        return tmp.name, True
-            except Exception as e:
-                logger.error(f"❌ Error procesando data URL: {e}", exc_info=True)
-                return None, False
-        
-        # Manejar URLs HTTP
-        if isinstance(file_field_o_url, str) and file_field_o_url.startswith('http'):
+            encoded = file_field_o_url.split(',', 1)[1] if ',' in file_field_o_url else file_field_o_url
+            image_data = base64.b64decode(encoded, validate=True)
+        elif isinstance(file_field_o_url, str) and file_field_o_url.startswith(('http://', 'https://')):
             response = requests.get(file_field_o_url, timeout=15)
             response.raise_for_status()
-            suffix = '.png' if 'png' in file_field_o_url.lower() else '.jpg'
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                tmp.write(response.content)
-                return tmp.name, True
-        
-        # Manejar FileField con atributo url
-        elif hasattr(file_field_o_url, 'url'):
-            url = file_field_o_url.url
-            if url and url.startswith('http'):
-                return _obtener_imagen_temporal(url)
-        
-        # Manejar FileField con atributo path
-        try:
-            local_path = file_field_o_url.path
-            if local_path and os.path.exists(local_path):
-                return local_path, False
-        except (AttributeError, NotImplementedError, ValueError):
-            pass
-
-        if hasattr(file_field_o_url, 'open'):
-            suffix = os.path.splitext(getattr(file_field_o_url, 'name', 'image'))[1] or '.jpg'
+            image_data = response.content
+        elif isinstance(file_field_o_url, str):
+            with open(file_field_o_url, 'rb') as image_file:
+                image_data = image_file.read()
+        elif hasattr(file_field_o_url, 'open'):
             with file_field_o_url.open('rb') as image_file:
-                with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                    for chunk in image_file.chunks():
-                        tmp.write(chunk)
-                    return tmp.name, True
-    
+                image_data = image_file.read()
+        elif hasattr(file_field_o_url, 'read'):
+            image_data = file_field_o_url.read()
+        else:
+            raise TypeError('Formato de imagen no compatible.')
+
+        with PILImage.open(io.BytesIO(image_data)) as source_image:
+            source_image.load()
+            image = ImageOps.exif_transpose(source_image)
+            has_alpha = 'A' in image.getbands() or 'transparency' in image.info
+            if has_alpha:
+                rgba_image = image.convert('RGBA')
+                normalized_image = PILImage.new('RGB', rgba_image.size, 'white')
+                normalized_image.paste(rgba_image, mask=rgba_image.getchannel('A'))
+            else:
+                normalized_image = image.convert('RGB')
+
+            with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as temporary_file:
+                temporary_path = temporary_file.name
+            normalized_image.save(
+                temporary_path,
+                format='JPEG',
+                quality=90,
+                optimize=True,
+            )
+        return temporary_path, True
     except Exception as e:
+        if temporary_path and os.path.exists(temporary_path):
+            os.remove(temporary_path)
         logger.warning(f"Error obteniendo imagen: {e}")
-    
     return None, False
 
 
@@ -173,6 +131,7 @@ def generar_pdf_desde_plantilla(cierre_ot, plantilla_path=None):
     Genera PDF COMPLETAMENTE con ReportLab
     Orden correcto: Logo, Servicio N°, Tablas, Descripción, Firmas, Imágenes
     """
+    temp_files = []
     try:
         # Preparar datos
         try:
@@ -407,7 +366,9 @@ def generar_pdf_desde_plantilla(cierre_ot, plantilla_path=None):
         # Obtener imágenes de firmas
         try:
             if cierre_ot.firma_digital:
-                firma_tech_path, _ = _obtener_imagen_temporal(cierre_ot.firma_digital)
+                firma_tech_path, is_temp = _obtener_imagen_temporal(cierre_ot.firma_digital)
+                if is_temp and firma_tech_path:
+                    temp_files.append(firma_tech_path)
                 if firma_tech_path and os.path.exists(firma_tech_path):
                     try:
                         firma_tech_img = PlatypusImage(firma_tech_path, width=3.2*inch, height=1.4*inch)
@@ -419,7 +380,9 @@ def generar_pdf_desde_plantilla(cierre_ot, plantilla_path=None):
         
         try:
             if cierre_ot.firma_receptor:
-                firma_recep_path, _ = _obtener_imagen_temporal(cierre_ot.firma_receptor)
+                firma_recep_path, is_temp = _obtener_imagen_temporal(cierre_ot.firma_receptor)
+                if is_temp and firma_recep_path:
+                    temp_files.append(firma_recep_path)
                 if firma_recep_path and os.path.exists(firma_recep_path):
                     try:
                         firma_recep_img = PlatypusImage(firma_recep_path, width=3.2*inch, height=1.4*inch)
@@ -450,9 +413,26 @@ def generar_pdf_desde_plantilla(cierre_ot, plantilla_path=None):
         
         # ==================== IMÁGENES ANTES/DESPUÉS ====================
         
-        imagenes_antes = list(cierre_ot.imagenes.filter(tipo='antes'))
-        imagenes_despues = list(cierre_ot.imagenes.filter(tipo='despues'))
-        
+        imagenes_antes = list(cierre_ot.imagenes.filter(tipo='antes').order_by('id'))
+        imagenes_despues = list(cierre_ot.imagenes.filter(tipo='despues').order_by('id'))
+        imagenes_por_tipo = {'antes': [], 'despues': []}
+        imagenes_ordenadas = (
+            [('antes', imagen) for imagen in imagenes_antes]
+            + [('despues', imagen) for imagen in imagenes_despues]
+        )
+
+        def preparar_imagen(imagen_ordenada):
+            return _obtener_imagen_temporal(imagen_ordenada[1].imagen)
+
+        if imagenes_ordenadas:
+            with ThreadPoolExecutor(max_workers=min(4, len(imagenes_ordenadas))) as executor:
+                resultados = list(executor.map(preparar_imagen, imagenes_ordenadas))
+
+            for (tipo, imagen), (img_path, is_temp) in zip(imagenes_ordenadas, resultados):
+                if is_temp and img_path:
+                    temp_files.append(img_path)
+                imagenes_por_tipo[tipo].append((imagen, img_path))
+
         if imagenes_antes or imagenes_despues:
             story.append(PageBreak())
             
@@ -467,84 +447,86 @@ def generar_pdf_desde_plantilla(cierre_ot, plantilla_path=None):
                 fontName='Helvetica-Bold'
             )
 
-            # Limitar el número de fotos por tipo para evitar PDFs demasiado grandes,
-            # pero hacerlo configurable y no hardcodeado a 4.
-            try:
-                max_fotos_por_tipo = int(os.environ.get('INFORME_MAX_FOTOS_POR_TIPO', '8'))
-            except (TypeError, ValueError):
-                max_fotos_por_tipo = 8
-            if max_fotos_por_tipo < 1:
-                max_fotos_por_tipo = 8
-            
-            # ANTES
-            if imagenes_antes:
-                story.append(Paragraph("FOTOS ANTES DEL TRABAJO", heading_antes_style))
-                story.append(Spacer(1, 0.15*inch))
-                
-                # Agrupar imágenes de a 2 por fila
-                fotos_antes = imagenes_antes[:max_fotos_por_tipo]
-                for i in range(0, len(fotos_antes), 2):
-                    fila_imgs = []
-                    for j in range(2):
-                        if i + j < len(fotos_antes):
+            max_fotos_por_tipo = None
+            max_fotos_configurado = os.environ.get('INFORME_MAX_FOTOS_POR_TIPO', '').strip()
+            if max_fotos_configurado:
+                try:
+                    max_fotos_configurado = int(max_fotos_configurado)
+                    if max_fotos_configurado > 0:
+                        max_fotos_por_tipo = max_fotos_configurado
+                except ValueError:
+                    logger.warning(
+                        'INFORME_MAX_FOTOS_POR_TIPO inválido (%s); se incluirán todas las fotos.',
+                        max_fotos_configurado,
+                    )
+
+            def agregar_seccion_fotos(tipo, titulo):
+                imagenes = imagenes_por_tipo[tipo]
+                if max_fotos_por_tipo is not None:
+                    imagenes = imagenes[:max_fotos_por_tipo]
+                if not imagenes:
+                    return
+
+                filas = []
+                for start in range(0, len(imagenes), 2):
+                    celdas = []
+                    for imagen, img_path in imagenes[start:start + 2]:
+                        if img_path and os.path.exists(img_path):
                             try:
-                                img_path, _ = _obtener_imagen_temporal(fotos_antes[i + j].imagen)
-                                if img_path and os.path.exists(img_path):
-                                    img_obj = PlatypusImage(img_path, width=2.7*inch, height=2.0*inch)
-                                    fila_imgs.append(img_obj)
-                                    logger.info("✅ Imagen ANTES agregada")
-                                else:
-                                    fila_imgs.append(Paragraph('[Imagen no disponible]', body_style))
-                            except Exception as e:
-                                logger.warning(f"Error imagen ANTES: {e}")
-                                fila_imgs.append(Paragraph('[Error imagen]', body_style))
+                                with PILImage.open(img_path) as image_file:
+                                    image_width, image_height = image_file.size
+                                scale = min(
+                                    (3.4 * inch) / image_width,
+                                    (2.35 * inch) / image_height,
+                                )
+                                img_obj = PlatypusImage(
+                                    img_path,
+                                    width=image_width * scale,
+                                    height=image_height * scale,
+                                )
+                                celdas.append(img_obj)
+                                logger.info(
+                                    'Imagen %s agregada id=%s',
+                                    tipo.upper(),
+                                    imagen.id,
+                                )
+                            except Exception as exc:
+                                logger.warning(
+                                    'Error imagen %s id=%s: %s',
+                                    tipo.upper(),
+                                    imagen.id,
+                                    exc,
+                                )
+                                celdas.append(Paragraph('[Error imagen]', body_style))
                         else:
-                            fila_imgs.append(Paragraph('', body_style))
-                    
-                    if fila_imgs:
-                        tabla_imgs_antes = Table([fila_imgs], colWidths=[3.2*inch, 3.2*inch])
-                        tabla_imgs_antes.setStyle(TableStyle([
-                            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-                            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-                            ('BORDERS', (0, 0), (-1, -1), 0, colors.white),
-                        ]))
-                        story.append(tabla_imgs_antes)
-                        story.append(Spacer(1, 0.2*inch))
-            
-            # DESPUÉS
-            if imagenes_despues:
-                story.append(Paragraph("FOTOS DESPUÉS DEL TRABAJO", heading_antes_style))
-                story.append(Spacer(1, 0.15*inch))
-                
-                # Agrupar imágenes de a 2 por fila
-                fotos_despues = imagenes_despues[:max_fotos_por_tipo]
-                for i in range(0, len(fotos_despues), 2):
-                    fila_imgs = []
-                    for j in range(2):
-                        if i + j < len(fotos_despues):
-                            try:
-                                img_path, _ = _obtener_imagen_temporal(fotos_despues[i + j].imagen)
-                                if img_path and os.path.exists(img_path):
-                                    img_obj = PlatypusImage(img_path, width=2.7*inch, height=2.0*inch)
-                                    fila_imgs.append(img_obj)
-                                    logger.info("✅ Imagen DESPUÉS agregada")
-                                else:
-                                    fila_imgs.append(Paragraph('[Imagen no disponible]', body_style))
-                            except Exception as e:
-                                logger.warning(f"Error imagen DESPUÉS: {e}")
-                                fila_imgs.append(Paragraph('[Error imagen]', body_style))
-                        else:
-                            fila_imgs.append(Paragraph('', body_style))
-                    
-                    if fila_imgs:
-                        tabla_imgs_despues = Table([fila_imgs], colWidths=[3.2*inch, 3.2*inch])
-                        tabla_imgs_despues.setStyle(TableStyle([
-                            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-                            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-                            ('BORDERS', (0, 0), (-1, -1), 0, colors.white),
-                        ]))
-                        story.append(tabla_imgs_despues)
-                        story.append(Spacer(1, 0.2*inch))
+                            celdas.append(Paragraph('[Imagen no disponible]', body_style))
+
+                    if len(celdas) == 1:
+                        celdas.append(Paragraph('', body_style))
+                    tabla_fila = Table([celdas], colWidths=[3.75 * inch, 3.75 * inch])
+                    tabla_fila.setStyle(TableStyle([
+                        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                        ('LEFTPADDING', (0, 0), (-1, -1), 3),
+                        ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+                        ('TOPPADDING', (0, 0), (-1, -1), 3),
+                        ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+                    ]))
+                    filas.append(tabla_fila)
+
+                encabezado = Paragraph(titulo, heading_antes_style)
+                primer_bloque = [
+                    encabezado,
+                    Spacer(1, 0.15 * inch),
+                    filas[0],
+                ]
+                story.append(KeepTogether(primer_bloque))
+                for fila in filas[1:]:
+                    story.append(fila)
+                    story.append(Spacer(1, 0.12 * inch))
+
+            agregar_seccion_fotos('antes', 'FOTOS ANTES DEL TRABAJO')
+            agregar_seccion_fotos('despues', 'FOTOS DESPUÉS DEL TRABAJO')
         
         # Generar PDF
         pdf_doc.build(story)
@@ -558,6 +540,13 @@ def generar_pdf_desde_plantilla(cierre_ot, plantilla_path=None):
         import traceback
         logger.error(traceback.format_exc())
         return None
+    finally:
+        for temp_file in temp_files:
+            try:
+                if os.path.exists(temp_file):
+                    os.remove(temp_file)
+            except OSError:
+                logger.warning('No se pudo eliminar imagen temporal del PDF: %s', temp_file)
 
 
 # Funciones legacy (mantenidas por compatibilidad)

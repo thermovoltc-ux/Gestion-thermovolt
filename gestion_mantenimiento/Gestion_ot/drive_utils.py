@@ -2,20 +2,50 @@ import os
 import json
 import tempfile
 import requests
+import threading
+import time
 from io import BytesIO
 from typing import Optional, Iterator
 
 try:
+    import httplib2
+    from google.auth.exceptions import TransportError
     from google.auth.transport.requests import Request as GoogleRequest
     from google.oauth2 import service_account
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaIoBaseUpload, MediaIoBaseDownload
+    from googleapiclient.errors import HttpError
 except ImportError:  # pragma: no cover - fallback seguro para entorno sin librerías de Drive
     GoogleRequest = None
     service_account = None
     build = None
     MediaIoBaseUpload = None
     MediaIoBaseDownload = None
+    HttpError = None
+    httplib2 = None
+    TransportError = None
+
+
+_drive_service_local = threading.local()
+_DRIVE_UPLOAD_CHUNK_SIZE = 5 * 1024 * 1024
+_DRIVE_MAX_RETRIES = 2
+
+
+def _es_error_transitorio_drive(exc):
+    if HttpError is not None and isinstance(exc, HttpError):
+        return getattr(exc.resp, 'status', 0) in (429, 500, 502, 503, 504)
+
+    transient_errors = (
+        requests.exceptions.ConnectionError,
+        requests.exceptions.Timeout,
+        TimeoutError,
+        OSError,
+    )
+    if TransportError is not None:
+        transient_errors += (TransportError,)
+    if httplib2 is not None:
+        transient_errors += (httplib2.HttpLib2Error,)
+    return isinstance(exc, transient_errors)
 
 
 def _get_drive_credentials_info():
@@ -55,8 +85,12 @@ def _crear_drive_credentials():
 
 
 def crear_drive_service():
-    credentials = _crear_drive_credentials()
-    return build('drive', 'v3', credentials=credentials)
+    service = getattr(_drive_service_local, 'service', None)
+    if service is None:
+        credentials = _crear_drive_credentials()
+        service = build('drive', 'v3', credentials=credentials)
+        _drive_service_local.service = service
+    return service
 
 
 def iterar_archivo_privado_drive(file_id: str, chunk_size: int = 1024 * 1024) -> Iterator[bytes]:
@@ -133,14 +167,22 @@ def subir_archivo_privado_a_drive(file_obj, filename: str, mime_type: str, folde
     with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as file_stream:
         for chunk in file_obj.chunks():
             file_stream.write(chunk)
+        file_size = file_stream.tell()
         file_stream.seek(0)
-        media = MediaIoBaseUpload(file_stream, mimetype=mime_type, resumable=True)
-        created_file = drive_service.files().create(
+        resumable = file_size > _DRIVE_UPLOAD_CHUNK_SIZE
+        media = MediaIoBaseUpload(file_stream, mimetype=mime_type, resumable=resumable)
+        upload_request = drive_service.files().create(
             body={'name': filename, 'parents': [folder_id]},
             media_body=media,
             fields='id,name,mimeType,size',
             supportsAllDrives=True,
-        ).execute()
+        )
+        if resumable:
+            created_file = None
+            while created_file is None:
+                _, created_file = upload_request.next_chunk(num_retries=_DRIVE_MAX_RETRIES)
+        else:
+            created_file = upload_request.execute(num_retries=_DRIVE_MAX_RETRIES)
 
     file_id = created_file.get('id')
     if not file_id:
@@ -160,14 +202,21 @@ def descargar_archivo_privado_drive(file_id: str):
         raise RuntimeError('La librería de Google Drive no está instalada en este entorno para descargar archivos privados.')
 
     drive_service = crear_drive_service()
-    request = drive_service.files().get_media(fileId=file_id, supportsAllDrives=True)
-    temp_file = tempfile.TemporaryFile()
-    downloader = MediaIoBaseDownload(temp_file, request, chunksize=1024 * 1024)
-    done = False
-    while not done:
-        _, done = downloader.next_chunk()
-    temp_file.seek(0)
-    return temp_file
+    for attempt in range(_DRIVE_MAX_RETRIES + 1):
+        temp_file = tempfile.TemporaryFile()
+        try:
+            request = drive_service.files().get_media(fileId=file_id, supportsAllDrives=True)
+            downloader = MediaIoBaseDownload(temp_file, request, chunksize=1024 * 1024)
+            done = False
+            while not done:
+                _, done = downloader.next_chunk()
+            temp_file.seek(0)
+            return temp_file
+        except Exception as exc:
+            temp_file.close()
+            if not _es_error_transitorio_drive(exc) or attempt >= _DRIVE_MAX_RETRIES:
+                raise
+            time.sleep(0.25 * (attempt + 1))
 
 
 def subir_pdf_a_drive(pdf_bytes: bytes, filename: str, folder_id: Optional[str] = None) -> str:

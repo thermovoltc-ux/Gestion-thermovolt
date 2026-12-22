@@ -141,4 +141,4 @@ echo "STARTUP: iniciando worker de informes"
 
 echo "STARTUP: worker de informes iniciado en background"
 echo "STARTUP: launching gunicorn"
-exec gunicorn gestion_mantenimiento.wsgi --bind 0.0.0.0:$PORT --workers 1 --threads 2
+exec gunicorn gestion_mantenimiento.wsgi --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 180 --graceful-timeout 180

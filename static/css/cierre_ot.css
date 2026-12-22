@@ -1,3 +1,79 @@
+.cierre-ot-image-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.cierre-ot-image-gallery-summary {
+    grid-column: 1 / -1;
+    color: #475569;
+    font-size: 0.9rem;
+}
+
+.cierre-ot-image-card {
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid #dbe3ee;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.cierre-ot-image-card img {
+    display: block;
+    width: 100%;
+    height: 88px;
+    border-radius: 6px;
+    object-fit: cover;
+}
+
+.cierre-ot-image-number {
+    display: block;
+    margin-top: 5px;
+    color: #1e3a8a;
+    font-weight: 700;
+}
+
+.cierre-ot-image-name {
+    display: block;
+    overflow: hidden;
+    margin-top: 3px;
+    color: #475569;
+    font-size: 0.78rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cierre-ot-image-remove,
+.cierre-ot-image-clear {
+    min-height: 32px;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    font: inherit;
+}
+
+.cierre-ot-image-remove {
+    width: 100%;
+    margin-top: 6px;
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.cierre-ot-image-clear {
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding: 5px 10px;
+    background: #f1f5f9;
+    color: #334155;
+}
+
+.cierre-ot-image-remove:focus-visible,
+.cierre-ot-image-clear:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
 @media (max-width: 900px) {
     .cierre-ot-form-container {
         padding: 16px !important;

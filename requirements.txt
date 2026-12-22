@@ -21,6 +21,7 @@ gunicorn==21.2.0
 idna==3.11
 lxml==6.0.2
 Pillow==11.3.0
+pillow-heif>=0.18.0,<1.0
 pycparser==2.23
 PyJWT==2.12.1
 reportlab==4.4.10

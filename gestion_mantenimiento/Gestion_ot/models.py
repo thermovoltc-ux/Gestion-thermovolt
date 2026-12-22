@@ -133,6 +133,7 @@ class ImagenCierreOt(models.Model):
         upload_to="cierre_ot/imagenes/",
         storage=GoogleDriveMediaStorage(),
     )
+    sha256 = models.CharField(max_length=64, blank=True, default='')
     tipo = models.CharField(max_length=10, choices=TIPO_CHOICES)
     descripcion = models.CharField(max_length=255, blank=True, null=True)
 

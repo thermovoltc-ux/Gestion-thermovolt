@@ -243,10 +243,18 @@ class TareaMantenimientoForm(forms.ModelForm):
         }
 
 class ImagenAntesForm(forms.Form):
-    imagenes_antes = forms.ImageField(widget=MultipleFileInput(attrs={'multiple': True}), required=False, label="Imágenes Antes")
+    imagenes_antes = forms.ImageField(
+        widget=MultipleFileInput(attrs={'multiple': True, 'accept': 'image/*'}),
+        required=False,
+        label="Imágenes Antes",
+    )
 
 class ImagenDespuesForm(forms.Form):
-    imagenes_despues = forms.ImageField(widget=MultipleFileInput(attrs={'multiple': True}), required=False, label="Imágenes Después")
+    imagenes_despues = forms.ImageField(
+        widget=MultipleFileInput(attrs={'multiple': True, 'accept': 'image/*'}),
+        required=False,
+        label="Imágenes Después",
+    )
 
 
 class MaterialForm(forms.ModelForm):

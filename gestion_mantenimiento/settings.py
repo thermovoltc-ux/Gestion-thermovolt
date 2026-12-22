@@ -307,6 +307,9 @@ PWA_SERVICE_WORKER_PATH = str(BASE_DIR / 'gestion_mantenimiento' / 'serviceworke
 # Media files
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+DATA_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+DATA_UPLOAD_MAX_NUMBER_FILES = 200
 
 # Google Drive is used only by the image fields that explicitly select the
 # project Drive storage; the default media backend remains unchanged.

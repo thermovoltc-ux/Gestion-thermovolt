@@ -3,6 +3,7 @@ from django.http import JsonResponse, FileResponse, Http404, StreamingHttpRespon
 from django.views.decorators.http import require_GET, require_POST
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 import json
+import hashlib
 import mimetypes
 from decimal import Decimal, ROUND_HALF_UP
 from django.db import models, transaction, IntegrityError
@@ -16,6 +17,7 @@ import requests
 from urllib.parse import urljoin, quote, urlparse
 import os
 from django.contrib import messages
+from concurrent.futures import ThreadPoolExecutor
 import os
 import smtplib
 from .models import OrdenTrabajo, Estado, CierreOt, ImagenCierreOt, PlanMantenimiento, ActividadMantenimiento, TareaMantenimiento, CierreOtActividad, InformeDriveArchivo, ProcesoInforme, Material, MaterialOT, ServicioOT
@@ -50,6 +52,8 @@ from gestion_mantenimiento.users.access import (
     obtener_scope_ubicacion_ids,
 )
 import logging
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
@@ -76,7 +80,8 @@ import base64
 import shutil
 import subprocess
 import uuid
-from PIL import Image as PILImage
+from PIL import Image as PILImage, ImageOps, UnidentifiedImageError
+from pillow_heif import register_heif_opener
 import threading
 from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile
@@ -97,6 +102,8 @@ from gestion_mantenimiento.almacen.services import (
 from .pricing import precio_venta_desde_costo as _precio_venta_desde_costo
 from googleapiclient.errors import HttpError
 from google.auth.exceptions import GoogleAuthError
+
+register_heif_opener()
 
 
 def _ordenes_filtradas_por_co(request, queryset=None):
@@ -300,25 +307,115 @@ def obtener_imagen_temporal_para_pdf(file_field):
     return None, False
 
 
-def _imagen_duplicada(cierre_ot, file_obj, tipo):
+def _sha256_file(file_obj):
+    digest = hashlib.sha256()
+    file_obj.seek(0)
     try:
-        name = getattr(file_obj, 'name', None)
-        size = getattr(file_obj, 'size', None)
-        if not name or size is None:
-            return False
+        while True:
+            chunk = file_obj.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    finally:
+        file_obj.seek(0)
+    return digest.hexdigest()
 
-        for imagen in cierre_ot.imagenes.filter(tipo=tipo):
-            existing_name = getattr(imagen.imagen, 'name', '')
-            existing_size = None
-            try:
-                existing_size = imagen.imagen.size
-            except Exception:
-                existing_size = None
-            if existing_name and existing_name.endswith(name) and existing_size == size:
-                return True
-    except Exception:
-        pass
+
+def _sha256_imagen_guardada(imagen):
+    if imagen.sha256:
+        return imagen.sha256
+    with imagen.imagen.open('rb') as image_file:
+        digest = _sha256_file(image_file)
+    imagen.sha256 = digest
+    imagen.save(update_fields=['sha256'])
+    return digest
+
+
+def _imagen_duplicada(cierre_ot, file_obj, tipo, file_hash=None, existing_hashes=None):
+    file_hash = file_hash or _sha256_file(file_obj)
+    if existing_hashes is not None:
+        return file_hash in existing_hashes
+
+    for imagen in cierre_ot.imagenes.filter(tipo=tipo).order_by('id'):
+        if _sha256_imagen_guardada(imagen) == file_hash:
+            return True
     return False
+
+
+def _normalizar_imagen_para_subida(file_obj, force_normalize=False):
+    original_hash = _sha256_file(file_obj)
+    file_size = getattr(file_obj, 'size', 0) or 0
+    try:
+        file_obj.seek(0)
+        with PILImage.open(file_obj) as source_image:
+            source_image.load()
+            image_format = (source_image.format or '').upper()
+            original_mode = source_image.mode
+            has_alpha = 'A' in source_image.getbands() or 'transparency' in source_image.info
+            orientation = source_image.getexif().get(274)
+            image = ImageOps.exif_transpose(source_image)
+            needs_normalization = (
+                force_normalize
+                or file_size > 600 * 1024
+                or max(image.size) > 1600
+                or image_format != 'JPEG'
+                or original_mode != 'RGB'
+                or has_alpha
+                or orientation not in (None, 1)
+            )
+            if not needs_normalization:
+                file_obj.seek(0)
+                return file_obj, original_hash
+
+            if has_alpha:
+                rgba_image = image.convert('RGBA')
+                rgb_image = PILImage.new('RGB', rgba_image.size, 'white')
+                rgb_image.paste(rgba_image, mask=rgba_image.getchannel('A'))
+            else:
+                rgb_image = image.convert('RGB')
+
+            if max(rgb_image.size) > 1600:
+                scale = 1600 / max(rgb_image.size)
+                resized = (
+                    max(1, round(rgb_image.width * scale)),
+                    max(1, round(rgb_image.height * scale)),
+                )
+                rgb_image = rgb_image.resize(resized, PILImage.Resampling.LANCZOS)
+
+            output = BytesIO()
+            rgb_image.save(output, format='JPEG', quality=78, optimize=True)
+    except (OSError, ValueError, UnidentifiedImageError) as exc:
+        file_obj.seek(0)
+        raise ValidationError(
+            f'No se pudo leer "{getattr(file_obj, "name", "imagen")}" como imagen válida.'
+        ) from exc
+    finally:
+        file_obj.seek(0)
+
+    filename = os.path.splitext(getattr(file_obj, 'name', 'foto'))[0] or 'foto'
+    normalized_file = ContentFile(output.getvalue(), name=f'{filename}.jpg')
+    normalized_file.content_type = 'image/jpeg'
+    return normalized_file, original_hash
+
+
+def _normalizacion_originales(request, field_name, file_count):
+    metadata = request.POST.get(f'{field_name}_originales', '')
+    try:
+        flags = json.loads(metadata)
+        if (
+            not isinstance(flags, list)
+            or len(flags) != file_count
+            or any(not isinstance(flag, bool) for flag in flags)
+        ):
+            raise ValueError('Metadatos de normalización con formato inválido.')
+        return flags
+    except (TypeError, ValueError, json.JSONDecodeError):
+        logger.warning(
+            '[INFORME] metadatos de normalización inválidos para %s; '
+            'se normalizarán los originales recibidos',
+            field_name,
+        )
+        return [True] * file_count
 
 
 def _validar_firma_base64(value):
@@ -466,22 +563,134 @@ def _crear_o_actualizar_proceso(cierre_ot, operation_id, expected_images=0, requ
 
 
 def _guardar_imagenes_del_post(cierre_ot, request, proceso):
-    total_guardadas = 0
-    for tipo in ['antes', 'despues']:
-        field_name = 'imagenes_antes' if tipo == 'antes' else 'imagenes_despues'
-        for file in request.FILES.getlist(field_name):
-            if not file:
-                continue
-            if _imagen_duplicada(cierre_ot, file, tipo):
-                logger.info('[INFORME] operation=%s imagen duplicada ignorada: %s %s', proceso.operation_id, tipo, getattr(file, 'name', ''))
-                continue
-            ImagenCierreOt.objects.create(cierre_ot=cierre_ot, imagen=file, tipo=tipo)
-            total_guardadas += 1
+    field_names = {
+        'antes': 'imagenes_antes',
+        'despues': 'imagenes_despues',
+    }
+    files_by_type = {
+        tipo: request.FILES.getlist(field_name)
+        for tipo, field_name in field_names.items()
+    }
+    logger.info(
+        '[INFORME] operation=%s fotos recibidas antes=%s despues=%s',
+        proceso.operation_id,
+        len(files_by_type['antes']),
+        len(files_by_type['despues']),
+    )
 
-    total_imagenes = cierre_ot.imagenes.count()
-    proceso.expected_images = total_imagenes
-    proceso.confirmed_images = total_imagenes
-    proceso.save(update_fields=['expected_images', 'confirmed_images'])
+    existing_hashes = {'antes': set(), 'despues': set()}
+    for imagen in cierre_ot.imagenes.all().order_by('id'):
+        existing_hashes[imagen.tipo].add(_sha256_imagen_guardada(imagen))
+
+    uploads = []
+    for tipo, field_name in field_names.items():
+        files = files_by_type[tipo]
+        normalize_flags = _normalizacion_originales(request, field_name, len(files))
+        for file_obj, force_normalize in zip(files, normalize_flags):
+            if not file_obj:
+                continue
+            if file_obj.size <= 0 or file_obj.size > 15 * 1024 * 1024:
+                raise ValidationError(
+                    f'"{file_obj.name}" debe tener contenido y no superar 15 MB.'
+                )
+
+            file_hash = _sha256_file(file_obj)
+            if _imagen_duplicada(
+                cierre_ot,
+                file_obj,
+                tipo,
+                file_hash=file_hash,
+                existing_hashes=existing_hashes[tipo],
+            ):
+                logger.info(
+                    '[INFORME] operation=%s imagen duplicada por SHA-256 ignorada: %s %s',
+                    proceso.operation_id,
+                    tipo,
+                    file_obj.name,
+                )
+                continue
+
+            prepared_file, file_hash = _normalizar_imagen_para_subida(
+                file_obj,
+                force_normalize=force_normalize,
+            )
+            uploads.append({
+                'tipo': tipo,
+                'file': prepared_file,
+                'sha256': file_hash,
+            })
+            existing_hashes[tipo].add(file_hash)
+
+    image_field = ImagenCierreOt._meta.get_field('imagen')
+    storage = image_field.storage
+
+    def upload_file(upload):
+        instance = ImagenCierreOt(cierre_ot=cierre_ot, tipo=upload['tipo'])
+        name = image_field.generate_filename(instance, upload['file'].name)
+        return storage.save(name, upload['file'], max_length=image_field.max_length)
+
+    stored_names = [None] * len(uploads)
+    upload_errors = []
+    if uploads:
+        with ThreadPoolExecutor(max_workers=min(4, len(uploads))) as executor:
+            futures = [
+                (index, executor.submit(upload_file, upload))
+                for index, upload in enumerate(uploads)
+            ]
+            for index, future in futures:
+                try:
+                    stored_names[index] = future.result()
+                except Exception as exc:
+                    upload_errors.append(exc)
+
+    if upload_errors:
+        for stored_name in stored_names:
+            if stored_name:
+                try:
+                    storage.delete(stored_name)
+                except Exception:
+                    logger.exception(
+                        '[INFORME] no se pudo limpiar archivo tras fallo de subida %s',
+                        stored_name,
+                    )
+        raise upload_errors[0]
+
+    saved_counts = {'antes': 0, 'despues': 0}
+    try:
+        with transaction.atomic():
+            for upload, stored_name in zip(uploads, stored_names):
+                ImagenCierreOt.objects.create(
+                    cierre_ot=cierre_ot,
+                    imagen=stored_name,
+                    tipo=upload['tipo'],
+                    sha256=upload['sha256'],
+                )
+                saved_counts[upload['tipo']] += 1
+
+            total_imagenes = cierre_ot.imagenes.count()
+            proceso.expected_images = total_imagenes
+            proceso.confirmed_images = total_imagenes
+            proceso.save(update_fields=['expected_images', 'confirmed_images'])
+    except Exception:
+        for stored_name in stored_names:
+            if stored_name:
+                try:
+                    storage.delete(stored_name)
+                except Exception:
+                    logger.exception(
+                        '[INFORME] no se pudo limpiar archivo tras rollback %s',
+                        stored_name,
+                    )
+        raise
+
+    logger.info(
+        '[INFORME] operation=%s fotos guardadas en esta solicitud antes=%s despues=%s '
+        'total_cierre=%s',
+        proceso.operation_id,
+        saved_counts['antes'],
+        saved_counts['despues'],
+        total_imagenes,
+    )
     return total_imagenes
 
 
@@ -3535,8 +3744,26 @@ def cierre_ot(request, ot_id):
             operation_id = latest_proceso.operation_id
             proceso = latest_proceso
 
-        # Guardar imágenes y actualizar proceso
-        total_images = _guardar_imagenes_del_post(cierre_ot, request, proceso)
+        # Guardar todas las imágenes antes de permitir que el worker procese el informe.
+        try:
+            total_images = _guardar_imagenes_del_post(cierre_ot, request, proceso)
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
+            return render(request, 'Gestion_ot/cierre_ot.html', {
+                'form': form,
+                'actividad_formset': actividad_formset,
+                'form_antes': form_antes,
+                'form_despues': form_despues,
+                'ot': ot,
+                'materiales_catalogo': materiales_catalogo,
+                'productos_almacen': productos_almacen,
+                'bodegas_materiales': bodegas_materiales,
+                'stock_productos_por_bodega': stock_productos_por_bodega,
+                'compra_rapida_form': compra_rapida_form,
+                'material_catalogo_form': material_catalogo_form,
+                'read_only': read_only,
+                'operation_id': operation_id,
+            })
         logger.info("Imágenes guardadas para operación %s: %s", proceso.operation_id, total_images)
 
         # Nota: no cambiar el estado de la OT aquí. El proceso de informe se
@@ -3579,14 +3806,33 @@ def cierre_ot(request, ot_id):
 
             proceso.started_at = timezone.now()
             proceso.save(update_fields=['started_at'])
+            proceso.set_state(
+                ProcesoInforme.GUARDANDO,
+                f'Guardado y enqueued para procesamiento (imagenes={total_images})',
+            )
+            operation_id_to_process = proceso.operation_id
 
-        proceso.set_state(ProcesoInforme.GUARDANDO, f'Guardado y enqueued para procesamiento (imagenes={total_images})')
-        try:
-            thread = threading.Thread(target=_procesar_proceso_informe, args=(proceso.operation_id,), daemon=True)
-            thread.start()
-            logger.info('[INFORME] operation=%s procesamiento en segundo plano iniciado', proceso.operation_id)
-        except Exception as exc:
-            logger.error('[INFORME] operation=%s no se pudo iniciar procesamiento en segundo plano: %s', proceso.operation_id, exc)
+            def iniciar_proceso_despues_del_commit():
+                try:
+                    thread = threading.Thread(
+                        target=_procesar_proceso_informe,
+                        args=(operation_id_to_process,),
+                        daemon=True,
+                    )
+                    thread.start()
+                    logger.info(
+                        '[INFORME] operation=%s procesamiento en segundo plano iniciado',
+                        operation_id_to_process,
+                    )
+                except Exception as exc:
+                    logger.error(
+                        '[INFORME] operation=%s no se pudo iniciar procesamiento '
+                        'en segundo plano: %s',
+                        operation_id_to_process,
+                        exc,
+                    )
+
+            transaction.on_commit(iniciar_proceso_despues_del_commit)
 
         messages.success(
             request,
