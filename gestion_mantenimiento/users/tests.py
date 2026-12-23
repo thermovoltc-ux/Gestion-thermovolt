@@ -138,6 +138,13 @@ class CustomLoginCentroOperacionesTests(TestCase):
             '<!-- Overlay for mobile navigation -->', 1
         )[0]
 
+    def _operations_panel(self, navigation):
+        panel_start = navigation.index(
+            '<ul class="submenu nav-group-panel" id="nav-group-operaciones"',
+        )
+        panel_end = navigation.index('</ul>', panel_start)
+        return navigation[panel_start:panel_end]
+
     def test_authenticated_client_cannot_see_or_open_warehouse(self):
         self.client.force_login(self.user)
         session = self.client.session
@@ -150,7 +157,7 @@ class CustomLoginCentroOperacionesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(
             response,
-            f'href="{reverse("almacen:lista_productos")}"',
+            f'href="{reverse("almacen:panel_almacen")}"',
         )
         self.assertEqual(
             self.client.get(reverse('almacen:lista_productos')).status_code,
@@ -170,7 +177,7 @@ class CustomLoginCentroOperacionesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            f'href="{reverse("almacen:lista_productos")}"',
+            f'href="{reverse("almacen:panel_almacen")}"',
         )
         self.assertEqual(
             self.client.get(reverse('almacen:lista_productos')).status_code,
@@ -191,7 +198,7 @@ class CustomLoginCentroOperacionesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            f'href="{reverse("almacen:lista_productos")}"',
+            f'href="{reverse("almacen:panel_almacen")}"',
         )
         self.assertContains(response, 'Almacén')
 
@@ -283,6 +290,7 @@ class CustomLoginCentroOperacionesTests(TestCase):
 
         response = self.client.get(reverse('dashboard'))
         navigation = self._navigation_markup(response)
+        operations_panel = self._operations_panel(navigation)
 
         self.assertContains(response, reverse('lista_activos'))
         self.assertEqual(
@@ -296,6 +304,10 @@ class CustomLoginCentroOperacionesTests(TestCase):
         self.assertGreater(
             navigation.index('Lista de Solicitudes'),
             navigation.index('aria-label="Operaciones"'),
+        )
+        self.assertLess(
+            operations_panel.index('Gestión de OT'),
+            operations_panel.index('Lista de Solicitudes'),
         )
 
     def test_area_manager_without_co_sees_assets_navigation(self):
@@ -319,7 +331,10 @@ class CustomLoginCentroOperacionesTests(TestCase):
 
         response = self.client.get(reverse('dashboard'))
         navigation = self._navigation_markup(response)
+        operations_panel = self._operations_panel(navigation)
         self.assertContains(response, reverse('lista_activos'))
+        self.assertNotIn('aria-label="Tareas"', navigation)
+        self.assertNotIn('aria-label="Activos"', navigation)
         self.assertEqual(
             navigation.count(f'href="{reverse("crear_solicitud")}"'),
             1,
@@ -329,13 +344,22 @@ class CustomLoginCentroOperacionesTests(TestCase):
             navigation.index('aria-label="Operaciones"'),
         )
         self.assertLess(
-            navigation.index('aria-label="Operaciones"'),
-            navigation.index('aria-label="Activos"'),
+            operations_panel.index('Gestión de OT'),
+            operations_panel.index('Plan de Trabajo'),
         )
         self.assertLess(
-            navigation.index('aria-label="Activos"'),
-            navigation.index('aria-label="Administración"'),
+            operations_panel.index('Plan de Trabajo'),
+            operations_panel.index('Actividades'),
         )
+        operations_end = navigation.index('</ul>', navigation.index(
+            'id="nav-group-operaciones"',
+        )) + len('</ul>')
+        warehouse_index = navigation.index('Almacén', operations_end)
+        assets_index = navigation.index('Gestión de Activos', warehouse_index)
+        administration_index = navigation.index('aria-label="Administración"')
+        self.assertLess(operations_end, warehouse_index)
+        self.assertLess(warehouse_index, assets_index)
+        self.assertLess(assets_index, administration_index)
         self.assertLess(
             navigation.index('aria-label="Administración"'),
             navigation.index('aria-label="Finanzas"'),
@@ -344,12 +368,13 @@ class CustomLoginCentroOperacionesTests(TestCase):
             navigation.index('aria-label="Finanzas"'),
             navigation.index('Sign Out'),
         )
-        for group_title in ('Finanzas', 'Operaciones', 'Activos', 'Administración'):
+        for group_title in ('Finanzas', 'Operaciones', 'Administración'):
             self.assertContains(response, group_title)
+        self.assertContains(response, 'Gestión de Activos')
         for route_name in (
             'rentabilidad_admin',
             'facturacion_admin',
-            'almacen:lista_productos',
+            'almacen:panel_almacen',
             'crear_solicitud',
             'gestion_ot',
             'lista_planes',
@@ -361,6 +386,126 @@ class CustomLoginCentroOperacionesTests(TestCase):
         self.assertNotContains(response, reverse('nomina_panel'))
         tree_response = self.client.get(reverse('api_arbol_json'))
         self.assertIn(f'ubicacion-{otra_ubicacion.pk}', str(tree_response.json()))
+
+    def test_sidebar_navigation_structure_by_account_type(self):
+        self.user.groups.clear()
+        self.user.groups.add(Group.objects.get_or_create(name='Admin')[0])
+
+        manager_login = self._login('', tipo_cuenta='jefe_de_area')
+        self.assertRedirects(manager_login, reverse('dashboard'))
+        manager_navigation = self._navigation_markup(
+            self.client.get(reverse('dashboard')),
+        )
+        manager_operations = self._operations_panel(manager_navigation)
+        self.assertNotIn('aria-label="Tareas"', manager_navigation)
+        self.assertNotIn('aria-label="Activos"', manager_navigation)
+        self.assertLess(
+            manager_operations.index('Gestión de OT'),
+            manager_operations.index('Plan de Trabajo'),
+        )
+        self.assertLess(
+            manager_operations.index('Plan de Trabajo'),
+            manager_operations.index('Actividades'),
+        )
+        manager_operations_end = manager_navigation.index(
+            '</ul>',
+            manager_navigation.index('id="nav-group-operaciones"'),
+        ) + len('</ul>')
+        manager_warehouse = manager_navigation.index(
+            'Almacén',
+            manager_operations_end,
+        )
+        manager_assets = manager_navigation.index(
+            'Gestión de Activos',
+            manager_warehouse,
+        )
+        manager_administration = manager_navigation.index(
+            'aria-label="Administración"',
+        )
+        self.assertLess(manager_operations_end, manager_warehouse)
+        self.assertLess(manager_warehouse, manager_assets)
+        self.assertLess(manager_assets, manager_administration)
+        self.assertIn(
+            f'href="{reverse("almacen:panel_almacen")}"',
+            manager_navigation,
+        )
+        self.assertIn(
+            f'href="{reverse("lista_activos")}"',
+            manager_navigation,
+        )
+
+        self.client.logout()
+        self.client.force_login(self.user)
+        admin_session = self.client.session
+        admin_session['tipo_cuenta'] = 'administrador'
+        admin_session['centro_operaciones_id'] = self.centro.pk
+        admin_session.pop('co', None)
+        admin_session.save()
+        admin_navigation = self._navigation_markup(
+            self.client.get(reverse('dashboard')),
+        )
+        admin_operations = self._operations_panel(admin_navigation)
+        self.assertNotIn('aria-label="Tareas"', admin_navigation)
+        self.assertNotIn('aria-label="Activos"', admin_navigation)
+        self.assertLess(
+            admin_operations.index('Gestión de OT'),
+            admin_operations.index('Lista de Solicitudes'),
+        )
+        admin_operations_end = admin_navigation.index(
+            '</ul>',
+            admin_navigation.index('id="nav-group-operaciones"'),
+        ) + len('</ul>')
+        admin_warehouse = admin_navigation.index('Almacén', admin_operations_end)
+        admin_assets = admin_navigation.index(
+            'Gestión de Activos',
+            admin_warehouse,
+        )
+        self.assertLess(admin_operations_end, admin_warehouse)
+        self.assertLess(admin_warehouse, admin_assets)
+        self.assertIn(
+            f'href="{reverse("almacen:panel_almacen")}"',
+            admin_navigation,
+        )
+        self.assertIn(
+            f'href="{reverse("lista_activos")}"',
+            admin_navigation,
+        )
+
+        self.client.logout()
+        self.user.groups.clear()
+        self.user.groups.add(Group.objects.get_or_create(name='Tecnico')[0])
+        self.client.force_login(self.user)
+        session = self.client.session
+        session['tipo_cuenta'] = 'tecnico'
+        session.pop('co', None)
+        session.pop('centro_operaciones_id', None)
+        session.save()
+        technician_navigation = self._navigation_markup(
+            self.client.get(reverse('dashboard')),
+        )
+        technician_operations = self._operations_panel(technician_navigation)
+        self.assertNotIn('aria-label="Tareas"', technician_navigation)
+        self.assertNotIn('aria-label="Activos"', technician_navigation)
+        self.assertIn('Actividades', technician_operations)
+        self.assertNotIn('Gestión de OT', technician_operations)
+        self.assertNotIn('Plan de Trabajo', technician_operations)
+        self.assertNotIn('Almacén', technician_operations)
+        technician_operations_end = technician_navigation.index(
+            '</ul>',
+            technician_navigation.index('id="nav-group-operaciones"'),
+        ) + len('</ul>')
+        self.assertGreater(
+            technician_navigation.index('Almacén', technician_operations_end),
+            technician_operations_end,
+        )
+        self.assertIn(
+            f'href="{reverse("almacen:panel_almacen")}"',
+            technician_navigation,
+        )
+        self.assertNotIn(
+            f'href="{reverse("lista_activos")}"',
+            technician_navigation,
+        )
 
     def test_area_manager_with_center_sees_only_that_center(self):
         self.user.groups.add(Group.objects.get_or_create(name='Admin')[0])
@@ -583,7 +728,7 @@ class CustomLoginCentroOperacionesTests(TestCase):
             navigation.index('Solicitudes'),
             navigation.index('aria-label="Operaciones"'),
         )
-        self.assertContains(response, reverse('almacen:lista_productos'))
+        self.assertContains(response, reverse('almacen:panel_almacen'))
         self.assertContains(response, reverse('lista_solicitudes'))
         self.assertContains(response, reverse('listar_ot'))
         self.assertNotContains(response, reverse('crear_solicitud'))
