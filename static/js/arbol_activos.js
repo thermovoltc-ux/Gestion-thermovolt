@@ -1,6 +1,10 @@
 (function() {
     'use strict';
 
+    function esVistaMovilArbol() {
+        return window.matchMedia('(max-width: 900px)').matches;
+    }
+
     function initJsTree() {
         if (typeof jQuery === 'undefined') {
             console.error('jsTree: jQuery no está cargado');
@@ -147,6 +151,12 @@
 
         $arbol.on('loaded.jstree', function() {
             console.log('[jsTree] Cargado OK');
+        });
+
+        $arbol.on('show_contextmenu.jstree', function() {
+            if (esVistaMovilArbol() && jQuery.vakata && jQuery.vakata.context) {
+                jQuery.vakata.context.hide();
+            }
         });
 
         $arbol.on('ready.jstree after_open.jstree', function() {
@@ -376,15 +386,26 @@
             var LONG_PRESS_MS = 500;
             var touchTimer = null;
             var longPressTriggered = false;
-
-            var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-            if (!isTouch) return;
+            var lastTouchAt = 0;
+            var lastTouchNodeId = null;
+            var lastTouchPoint = null;
 
             function onTouchStart(e) {
                 var $anchor = jQuery(e.target).closest('.jstree-anchor');
                 if (!$anchor.length) return;
 
+                var touch = e.originalEvent && e.originalEvent.touches
+                    ? e.originalEvent.touches[0]
+                    : (e.touches && e.touches[0]);
+                if (!touch) return;
+
+                if (touchTimer) {
+                    clearTimeout(touchTimer);
+                }
                 longPressTriggered = false;
+                lastTouchAt = Date.now();
+                lastTouchNodeId = ($anchor.attr('id') || '').replace('_anchor', '');
+                lastTouchPoint = { x: touch.clientX, y: touch.clientY };
 
                 touchTimer = setTimeout(function() {
                     longPressTriggered = true;
@@ -403,8 +424,8 @@
                     var tipo = a['data-tipo'];
                     var id = a['data-id'];
                     var nombre = a['data-nombre'] || node.text;
-
-                    mostrarMenuMobile(tipo, id, nombre, e.touches[0].clientX, e.touches[0].clientY);
+                    ocultarMenuNativo();
+                    mostrarMenuMobile(tipo, id, nombre, lastTouchPoint.x, lastTouchPoint.y, node.id);
                 }, LONG_PRESS_MS);
             }
 
@@ -426,9 +447,13 @@
                 }
             }
 
-            function mostrarMenuMobile(tipo, id, nombre, x, y) {
-                jQuery('#menu-contextual-mobile').remove();
+            function ocultarMenuNativo() {
+                if (jQuery.vakata && jQuery.vakata.context && typeof jQuery.vakata.context.hide === 'function') {
+                    jQuery.vakata.context.hide();
+                }
+            }
 
+            function mostrarMenuMobile(tipo, id, nombre, x, y, nodeId) {
                 var opciones = [];
 
                 if (tipo === 'ubicacion') {
@@ -468,16 +493,39 @@
                     }
                 });
 
-                var html = '<div id="menu-contextual-mobile" style="' +
+                if (tipo === 'equipo') {
+                    opciones.push({
+                        label: '📋 Plan de Mantenimiento',
+                        action: function() {
+                            if (typeof abrirModalCrearPlan === 'function') {
+                                abrirModalCrearPlan(id, nombre);
+                            }
+                        }
+                    });
+                }
+
+                opciones.push({
+                    label: '📊 Historial OT',
+                    action: function() {
+                        if (typeof verHistorial === 'function') {
+                            verHistorial(id, tipo);
+                        }
+                    }
+                });
+
+                jQuery('#menu-contextual-mobile').remove();
+                var html = '<div id="menu-contextual-mobile" data-node-id="' + nodeId + '" style="' +
                     'position: fixed;' +
-                    'left: ' + Math.min(x, window.innerWidth - 220) + 'px;' +
-                    'top: ' + Math.min(y, window.innerHeight - 200) + 'px;' +
                     'background: white;' +
                     'border-radius: 12px;' +
                     'box-shadow: 0 4px 20px rgba(0,0,0,0.2);' +
                     'padding: 6px;' +
                     'z-index: 100000;' +
                     'min-width: 200px;' +
+                    'max-width: calc(100vw - 24px);' +
+                    'max-height: calc(100vh - 24px);' +
+                    'overflow-y: auto;' +
+                    'box-sizing: border-box;' +
                     'font-family: system-ui, sans-serif;' +
                     '">';
 
@@ -500,6 +548,14 @@
                 html += '</div>';
                 jQuery('body').append(html);
 
+                var menuElement = document.getElementById('menu-contextual-mobile');
+                var viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+                var viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+                var maxLeft = Math.max(12, viewportWidth - menuElement.offsetWidth - 12);
+                var maxTop = Math.max(12, viewportHeight - menuElement.offsetHeight - 12);
+                menuElement.style.left = Math.max(12, Math.min(x, maxLeft)) + 'px';
+                menuElement.style.top = Math.max(12, Math.min(y, maxTop)) + 'px';
+
                 jQuery('#menu-contextual-mobile button').on('click', function() {
                     var idx = parseInt(jQuery(this).attr('data-opcion'), 10);
                     var opcion = opciones[idx];
@@ -517,6 +573,48 @@
                     });
                 }, 100);
             }
+
+            $arbol.on('contextmenu', '.jstree-anchor', function(e) {
+                var recentTouch = Date.now() - lastTouchAt < 1500;
+                if (!esVistaMovilArbol() && !recentTouch) return;
+
+                e.preventDefault();
+                e.stopPropagation();
+                ocultarMenuNativo();
+
+                var inst = $arbol.jstree(true);
+                var anchorId = jQuery(this).attr('id');
+                var node = anchorId && inst ? inst.get_node(anchorId.replace('_anchor', '')) : null;
+                if (!node) return;
+
+                if (recentTouch && lastTouchNodeId === node.id && touchTimer) {
+                    clearTimeout(touchTimer);
+                    touchTimer = null;
+                    longPressTriggered = true;
+                }
+
+                var existingMenu = document.getElementById('menu-contextual-mobile');
+                if (existingMenu && existingMenu.getAttribute('data-node-id') === String(node.id)) {
+                    return;
+                }
+
+                var original = node.original || {};
+                var a = original.a_attr || {};
+                var touchPoint = recentTouch && lastTouchNodeId === node.id ? lastTouchPoint : null;
+                var x = Number(e.clientX);
+                var y = Number(e.clientY);
+                if (!Number.isFinite(x) || x < 0) x = touchPoint ? touchPoint.x : 12;
+                if (!Number.isFinite(y) || y < 0) y = touchPoint ? touchPoint.y : 12;
+
+                mostrarMenuMobile(
+                    a['data-tipo'],
+                    a['data-id'],
+                    a['data-nombre'] || node.text,
+                    x,
+                    y,
+                    node.id
+                );
+            });
 
             $arbol.on('touchstart', '.jstree-anchor', onTouchStart);
             $arbol.on('touchend', '.jstree-anchor', onTouchEnd);

@@ -157,6 +157,8 @@ class ArbolActivosCOFilterTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'id="filtro-co"')
+        self.assertContains(response, 'css/arbol_activos.css?v=20261223-r1')
+        self.assertContains(response, 'js/arbol_activos.js?v=20261223-r1')
 
     def test_admin_center_scope_cannot_be_changed_with_query_parameter(self):
         outside = Ubicacion.objects.create(
