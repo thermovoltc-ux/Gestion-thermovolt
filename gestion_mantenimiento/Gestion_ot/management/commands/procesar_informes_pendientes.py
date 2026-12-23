@@ -20,25 +20,58 @@ class Command(BaseCommand):
         limit = options.get('limit') or 50
         now = timezone.now()
         cutoff = now - timedelta(minutes=ttl_minutes)
+        guardando_cutoff = now - timedelta(
+            minutes=informe_views.PROCESO_GUARDANDO_TIMEOUT_MINUTES,
+        )
 
         self.stdout.write(f"Buscando procesos pendientes y errores reintentables hasta {limit} (ttl={ttl_minutes}m)")
 
         qs = ProcesoInforme.objects.filter(
             Q(estado__in=list(ProcesoInforme.ACTIVE_STATES)) |
             Q(estado=ProcesoInforme.ERROR, intentos__lt=informe_views.MAX_INTENTOS_PROCESO_INFORME)
+        ).exclude(
+            estado=ProcesoInforme.GUARDANDO,
+            updated_at__gte=guardando_cutoff,
         ).order_by('created_at')[:limit]
 
         for proceso in qs:
-            # Si fue iniciado recientemente y no supera el TTL, saltar
-            if proceso.started_at and proceso.started_at > cutoff:
-                self.stdout.write(f"SALTAR: {proceso.operation_id} started_at={proceso.started_at}")
-                continue
-
             try:
                 with transaction.atomic():
                     proc = ProcesoInforme.objects.select_for_update().get(pk=proceso.pk)
                     if proc.email_enviado or proc.estado == ProcesoInforme.ENVIADO:
                         self.stdout.write(f"YA_ENVIADO: {proc.operation_id}")
+                        continue
+
+                    if proc.estado == ProcesoInforme.GUARDANDO:
+                        if proc.updated_at >= guardando_cutoff:
+                            self.stdout.write(
+                                f"SALTAR_GUARDANDO_RECIENTE: {proc.operation_id} "
+                                f"updated_at={proc.updated_at}"
+                            )
+                            continue
+
+                        image_count = proc.cierre_ot.imagenes.count()
+                        if image_count < proc.expected_images:
+                            message = 'Subida de imágenes interrumpida antes de completarse'
+                            proc.set_state(
+                                ProcesoInforme.ERROR,
+                                message,
+                                last_error=message,
+                            )
+                            self.stdout.write(
+                                f"ERROR_SUBIDA_INCOMPLETA: {proc.operation_id} "
+                                f"imagenes={image_count}/{proc.expected_images}"
+                            )
+                            continue
+
+                        proc.set_state(
+                            ProcesoInforme.VALIDANDO_ARCHIVOS,
+                            'Subida de imágenes recuperada; validando archivos',
+                        )
+                    elif proc.started_at and proc.started_at > cutoff:
+                        self.stdout.write(
+                            f"SALTAR: {proc.operation_id} started_at={proc.started_at}"
+                        )
                         continue
 
                     # Marcar que este worker toma el procesamiento

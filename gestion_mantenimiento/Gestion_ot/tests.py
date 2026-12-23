@@ -1359,6 +1359,76 @@ class ProcesoInformeRetryTests(TestCase):
 
         procesar.assert_called_once_with(reintentable.operation_id)
 
+    def test_recent_guardando_process_with_missing_images_is_ignored(self):
+        proceso = ProcesoInforme.objects.create(
+            operation_id='recent-guardando-with-images',
+            cierre_ot=self.cierre_ot,
+            estado=ProcesoInforme.GUARDANDO,
+            expected_images=24,
+            confirmed_images=0,
+        )
+        actual_processor = views._procesar_proceso_informe
+
+        with patch.object(views, '_procesar_proceso_informe') as periodic_processor, patch.object(
+            views,
+            'generar_pdf_informe',
+        ) as generate_pdf, patch.object(views, 'enviar_pdf_por_email') as send_email:
+            call_command(
+                'procesar_informes_pendientes',
+                stdout=StringIO(),
+                stderr=StringIO(),
+            )
+            periodic_processor.assert_not_called()
+
+            actual_processor(proceso.operation_id)
+
+        proceso.refresh_from_db()
+        self.assertEqual(proceso.estado, ProcesoInforme.GUARDANDO)
+        self.assertEqual(proceso.intentos, 0)
+        generate_pdf.assert_not_called()
+        send_email.assert_not_called()
+        valid, expected, confirmed, message = views._validar_imagenes(
+            self.cierre_ot,
+            min_expected=24,
+        )
+        self.assertFalse(valid)
+        self.assertEqual(expected, 24)
+        self.assertEqual(confirmed, 0)
+        self.assertIn('0/24', message)
+
+    def test_stale_guardando_process_with_missing_images_becomes_error(self):
+        proceso = ProcesoInforme.objects.create(
+            operation_id='stale-guardando-with-images',
+            cierre_ot=self.cierre_ot,
+            estado=ProcesoInforme.GUARDANDO,
+            expected_images=24,
+            confirmed_images=0,
+        )
+        ProcesoInforme.objects.filter(pk=proceso.pk).update(
+            updated_at=timezone.now() - timedelta(minutes=11),
+        )
+
+        with patch.object(views, '_procesar_proceso_informe') as process, patch.object(
+            views,
+            'generar_pdf_informe',
+        ) as generate_pdf:
+            output = StringIO()
+            call_command(
+                'procesar_informes_pendientes',
+                stdout=output,
+                stderr=StringIO(),
+            )
+
+        proceso.refresh_from_db()
+        self.assertEqual(proceso.estado, ProcesoInforme.ERROR)
+        self.assertEqual(
+            proceso.last_error,
+            'Subida de imágenes interrumpida antes de completarse',
+        )
+        self.assertIn('ERROR_SUBIDA_INCOMPLETA', output.getvalue())
+        process.assert_not_called()
+        generate_pdf.assert_not_called()
+
     def test_admin_can_manually_retry_failed_process(self):
         admin = get_user_model().objects.create_user(
             username='retry-admin',
@@ -2921,13 +2991,15 @@ class ImagenCierreOtReliabilityTests(TestCase):
 
         with tempfile.TemporaryDirectory() as media_root:
             with self._local_media_settings(media_root):
-                total = views._guardar_imagenes_del_post(
-                    self.cierre_ot,
-                    request,
-                    self.proceso,
-                )
+                with self.captureOnCommitCallbacks(execute=False) as callbacks:
+                    total = views._guardar_imagenes_del_post(
+                        self.cierre_ot,
+                        request,
+                        self.proceso,
+                    )
                 images = list(self.cierre_ot.imagenes.order_by('id'))
 
+                self.assertEqual(len(callbacks), 1)
                 self.assertEqual(total, 24)
                 self.assertEqual(len(images), 24)
                 self.assertEqual(
@@ -2938,6 +3010,10 @@ class ImagenCierreOtReliabilityTests(TestCase):
                 self.proceso.refresh_from_db()
                 self.assertEqual(self.proceso.expected_images, 24)
                 self.assertEqual(self.proceso.confirmed_images, 24)
+                self.assertEqual(
+                    self.proceso.estado,
+                    ProcesoInforme.VALIDANDO_ARCHIVOS,
+                )
 
                 paragraph_texts = []
                 original_paragraph = plantilla_utils.Paragraph
@@ -2991,6 +3067,41 @@ class ImagenCierreOtReliabilityTests(TestCase):
                 self.assertEqual(len(temporary_paths), 24)
                 self.assertTrue(all(not os.path.exists(path) for path in temporary_paths))
 
+                generated_pdfs = []
+                original_pdf_generator = views.generar_pdf_informe
+
+                def generate_actual_report(cierre_ot):
+                    pdf = original_pdf_generator(cierre_ot)
+                    generated_pdfs.append(pdf)
+                    return pdf
+
+                with patch.object(
+                    views,
+                    '_validar_firmas',
+                    return_value=(True, 'Firmas validadas'),
+                ), patch.object(
+                    views,
+                    'generar_pdf_informe',
+                    side_effect=generate_actual_report,
+                ), patch.object(
+                    views,
+                    'guardar_pdf_en_media',
+                    return_value=('https://reports.example/ot-24.pdf', None),
+                ), patch.object(
+                    views,
+                    'enviar_pdf_por_email',
+                    return_value=True,
+                ):
+                    views._procesar_proceso_informe(self.proceso.operation_id)
+
+                self.proceso.refresh_from_db()
+                self.assertEqual(self.proceso.estado, ProcesoInforme.ENVIADO)
+                self.assertEqual(len(generated_pdfs), 1)
+                self.assertGreaterEqual(
+                    generated_pdfs[0].getvalue().count(b'/Subtype /Image'),
+                    24,
+                )
+
     def test_same_name_different_content_is_kept_and_identical_hash_is_deduplicated(self):
         first_content = self._image_bytes((10, 20, 30))
         different_content = self._image_bytes((40, 50, 60))
@@ -3033,6 +3144,28 @@ class ImagenCierreOtReliabilityTests(TestCase):
                     )
                 )
                 self.assertEqual(incoming.tell(), 0)
+
+    def test_upload_failure_marks_guardando_process_as_error(self):
+        request = self._request_with_images([
+            self._upload('before.jpg', self._image_bytes((45, 80, 120))),
+        ])
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with self._local_media_settings(media_root):
+                storage = ImagenCierreOt._meta.get_field('imagen').storage
+                with patch.object(storage, 'save', side_effect=RuntimeError('Drive indisponible')):
+                    with self.assertRaisesMessage(RuntimeError, 'Drive indisponible'):
+                        views._guardar_imagenes_del_post(
+                            self.cierre_ot,
+                            request,
+                            self.proceso,
+                        )
+
+        self.proceso.refresh_from_db()
+        self.assertEqual(self.proceso.estado, ProcesoInforme.ERROR)
+        self.assertEqual(self.proceso.expected_images, 1)
+        self.assertEqual(self.proceso.confirmed_images, 0)
+        self.assertEqual(self.proceso.last_error, 'Drive indisponible')
 
     def test_exif_rgba_and_webp_images_are_normalized_and_render_in_pdf(self):
         exif = PILImage.Exif()
@@ -3675,6 +3808,11 @@ class RentabilidadAdminTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Gestión y facturación')
+        self.assertContains(response, 'Regenerar informe PDF (0 fotos)')
+        self.assertContains(
+            response,
+            reverse('regenerar_informe_ot_admin', args=[self.ot.pk]),
+        )
         self.assertContains(response, self.material.nombre)
         self.assertContains(response, 'Ver factura')
         self.assertContains(response, 'Total facturado')
@@ -4052,10 +4190,104 @@ class RentabilidadAdminTests(TestCase):
             {'valor_mano_obra': '900000'},
         )
         self.assertEqual(response.status_code, 403)
+        response = self.client.post(
+            reverse('regenerar_informe_ot_admin', args=[self.ot.pk]),
+        )
+        self.assertRedirects(response, reverse('dashboard'))
         material_ot.refresh_from_db()
         self.assertEqual(material_ot.cantidad, Decimal('2.00'))
         self.ot.cierreot.refresh_from_db()
         self.assertEqual(self.ot.cierreot.valor_mano_obra, Decimal('60.00'))
+
+    def test_admin_regenerates_previously_sent_report_with_registered_photos(self):
+        cierre = self.ot.cierreot
+        proceso = ProcesoInforme.objects.create(
+            cierre_ot=cierre,
+            estado=ProcesoInforme.ENVIADO,
+            email_enviado=True,
+            intentos=4,
+            expected_images=0,
+            confirmed_images=0,
+            last_error='Informe enviado sin fotos',
+        )
+        self.client.force_login(self.admin)
+        actual_processor = views._procesar_proceso_informe
+        actual_pdf_generator = views.generar_pdf_informe
+        generated_pdfs = []
+
+        def generate_and_capture_pdf(cierre_ot):
+            pdf = actual_pdf_generator(cierre_ot)
+            generated_pdfs.append(pdf)
+            return pdf
+
+        def process_immediately(operation_id):
+            with patch.object(
+                views,
+                '_validar_firmas',
+                return_value=(True, 'Firmas validadas'),
+            ), patch.object(
+                views,
+                'generar_pdf_informe',
+                side_effect=generate_and_capture_pdf,
+            ), patch.object(
+                views,
+                'guardar_pdf_en_media',
+                return_value=('https://reports.example/ot-regenerated.pdf', None),
+            ), patch.object(
+                views,
+                'enviar_pdf_por_email',
+                return_value=True,
+            ):
+                actual_processor(operation_id)
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(
+                MEDIA_ROOT=media_root,
+                GOOGLE_DRIVE_MEDIA_ENABLED=False,
+                RAILWAY_ENVIRONMENT='',
+            ), patch.object(
+                views,
+                '_iniciar_proceso_informe',
+                side_effect=process_immediately,
+            ) as start_process:
+                for index in range(24):
+                    image_bytes = BytesIO()
+                    PILImage.new(
+                        'RGB',
+                        (48, 32),
+                        (index * 9, 200 - index * 5, index * 7),
+                    ).save(image_bytes, format='JPEG')
+                    ImagenCierreOt.objects.create(
+                        cierre_ot=cierre,
+                        imagen=SimpleUploadedFile(
+                            f'admin-regeneration-{index}.jpg',
+                            image_bytes.getvalue(),
+                            content_type='image/jpeg',
+                        ),
+                        tipo='antes' if index < 12 else 'despues',
+                    )
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(
+                        reverse('regenerar_informe_ot_admin', args=[self.ot.pk]),
+                        follow=True,
+                    )
+
+        proceso.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'se incluirán 24 fotos registradas')
+        self.assertEqual(proceso.estado, ProcesoInforme.ENVIADO)
+        self.assertTrue(proceso.email_enviado)
+        self.assertEqual(proceso.intentos, 1)
+        self.assertEqual(proceso.last_error, '')
+        self.assertEqual(proceso.expected_images, 24)
+        self.assertEqual(proceso.confirmed_images, 24)
+        start_process.assert_called_once_with(proceso.operation_id)
+        self.assertEqual(len(generated_pdfs), 1)
+        self.assertGreaterEqual(
+            generated_pdfs[0].getvalue().count(b'/Subtype /Image'),
+            24,
+        )
 
     def test_admin_updates_billing_without_changing_operational_state(self):
         self.client.force_login(self.admin)

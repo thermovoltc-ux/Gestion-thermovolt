@@ -60,8 +60,8 @@
     .admin-ot-page button.admin-ot-btn-danger { background: #dc2626; }
     .admin-ot-page button.admin-ot-btn-danger:hover { background: #b91c1c; }
     .admin-ot-page button.admin-ot-btn-danger:disabled { opacity: .6; cursor: wait; }
-    .admin-ot-page a.admin-ot-btn-secondary { background: #475569; }
-    .admin-ot-page a.admin-ot-btn-secondary:hover { background: #334155; }
+    .admin-ot-page a.admin-ot-btn-secondary, .admin-ot-page button.admin-ot-btn-secondary { background: #475569; }
+    .admin-ot-page a.admin-ot-btn-secondary:hover, .admin-ot-page button.admin-ot-btn-secondary:hover { background: #334155; }
     .admin-ot-page button.admin-ot-btn-success { background: #059669; }
     .admin-ot-page button.admin-ot-btn-success:hover { background: #047857; }
     .admin-ot-financials { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; }
@@ -132,7 +132,15 @@
             <h1>Gestión y facturación — OT-{{ ot.solicitud.consecutivo }}</h1>
             <p class="admin-ot-muted">Revisa lo reportado, corrige materiales y registra el valor de venta del servicio.</p>
         </div>
-        <a href="{% url 'listar_ot' %}" class="admin-ot-btn admin-ot-btn-secondary">Volver al listado</a>
+        <div class="admin-ot-actions">
+            <form method="post" action="{% url 'regenerar_informe_ot_admin' ot.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="admin-ot-btn admin-ot-btn-secondary">
+                    Regenerar informe PDF ({{ cierre.imagenes.count }} fotos)
+                </button>
+            </form>
+            <a href="{% url 'listar_ot' %}" class="admin-ot-btn admin-ot-btn-secondary">Volver al listado</a>
+        </div>
     </div>
 
     {% if messages %}

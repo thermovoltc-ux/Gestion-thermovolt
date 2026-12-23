@@ -26,6 +26,11 @@ urlpatterns = [
     ),
     path('facturacion/', views.facturacion_admin, name='facturacion_admin'),
     path('gestionar_ot/<int:ot_id>/', views.gestionar_ot_admin, name='gestionar_ot_admin'),
+    path(
+        'gestionar_ot/<int:ot_id>/regenerar-informe/',
+        views.regenerar_informe_ot_admin,
+        name='regenerar_informe_ot_admin',
+    ),
     path('gestionar_ot/<int:ot_id>/mano-obra/', views.actualizar_mano_obra, name='actualizar_mano_obra'),
     path(
         'gestionar_ot/<int:ot_id>/servicio/agregar/',

@@ -452,9 +452,9 @@ def _validar_firmas(cierre_ot):
     return True, 'Firmas validadas'
 
 
-def _validar_imagenes(cierre_ot):
+def _validar_imagenes(cierre_ot, min_expected=0):
     imagenes = list(cierre_ot.imagenes.all())
-    expected_images = len(imagenes)
+    expected_images = max(len(imagenes), min_expected or 0)
     confirmed_images = 0
     errores = []
     temp_files = []
@@ -484,7 +484,7 @@ def _validar_imagenes(cierre_ot):
             except Exception:
                 pass
 
-    valido = expected_images == confirmed_images
+    valido = len(imagenes) >= expected_images and confirmed_images >= expected_images
     if not valido:
         mensaje = f"Imágenes inválidas o incompletas ({confirmed_images}/{expected_images})"
         if errores:
@@ -578,86 +578,106 @@ def _guardar_imagenes_del_post(cierre_ot, request, proceso):
         len(files_by_type['despues']),
     )
 
-    existing_hashes = {'antes': set(), 'despues': set()}
-    for imagen in cierre_ot.imagenes.all().order_by('id'):
-        existing_hashes[imagen.tipo].add(_sha256_imagen_guardada(imagen))
-
     uploads = []
-    for tipo, field_name in field_names.items():
-        files = files_by_type[tipo]
-        normalize_flags = _normalizacion_originales(request, field_name, len(files))
-        for file_obj, force_normalize in zip(files, normalize_flags):
-            if not file_obj:
-                continue
-            if file_obj.size <= 0 or file_obj.size > 15 * 1024 * 1024:
-                raise ValidationError(
-                    f'"{file_obj.name}" debe tener contenido y no superar 15 MB.'
-                )
-
-            file_hash = _sha256_file(file_obj)
-            if _imagen_duplicada(
-                cierre_ot,
-                file_obj,
-                tipo,
-                file_hash=file_hash,
-                existing_hashes=existing_hashes[tipo],
-            ):
-                logger.info(
-                    '[INFORME] operation=%s imagen duplicada por SHA-256 ignorada: %s %s',
-                    proceso.operation_id,
-                    tipo,
-                    file_obj.name,
-                )
-                continue
-
-            prepared_file, file_hash = _normalizar_imagen_para_subida(
-                file_obj,
-                force_normalize=force_normalize,
-            )
-            uploads.append({
-                'tipo': tipo,
-                'file': prepared_file,
-                'sha256': file_hash,
-            })
-            existing_hashes[tipo].add(file_hash)
-
+    stored_names = []
     image_field = ImagenCierreOt._meta.get_field('imagen')
     storage = image_field.storage
-
-    def upload_file(upload):
-        instance = ImagenCierreOt(cierre_ot=cierre_ot, tipo=upload['tipo'])
-        name = image_field.generate_filename(instance, upload['file'].name)
-        return storage.save(name, upload['file'], max_length=image_field.max_length)
-
-    stored_names = [None] * len(uploads)
-    upload_errors = []
-    if uploads:
-        with ThreadPoolExecutor(max_workers=min(4, len(uploads))) as executor:
-            futures = [
-                (index, executor.submit(upload_file, upload))
-                for index, upload in enumerate(uploads)
-            ]
-            for index, future in futures:
-                try:
-                    stored_names[index] = future.result()
-                except Exception as exc:
-                    upload_errors.append(exc)
-
-    if upload_errors:
-        for stored_name in stored_names:
-            if stored_name:
-                try:
-                    storage.delete(stored_name)
-                except Exception:
-                    logger.exception(
-                        '[INFORME] no se pudo limpiar archivo tras fallo de subida %s',
-                        stored_name,
-                    )
-        raise upload_errors[0]
-
-    saved_counts = {'antes': 0, 'despues': 0}
     try:
+        incoming_images = sum(
+            1
+            for files in files_by_type.values()
+            for file_obj in files
+            if getattr(file_obj, 'size', 0) > 0
+        )
         with transaction.atomic():
+            proceso = ProcesoInforme.objects.select_for_update().get(pk=proceso.pk)
+            if proceso.email_enviado or proceso.estado == ProcesoInforme.ENVIADO:
+                return cierre_ot.imagenes.count()
+
+            existing_image_count = cierre_ot.imagenes.count()
+            proceso.estado = ProcesoInforme.GUARDANDO
+            proceso.mensaje = 'Subiendo imágenes del cierre'
+            proceso.expected_images = existing_image_count + incoming_images
+            proceso.confirmed_images = existing_image_count
+            proceso.started_at = timezone.now()
+            proceso.last_error = ''
+            proceso.save(update_fields=[
+                'estado',
+                'mensaje',
+                'expected_images',
+                'confirmed_images',
+                'started_at',
+                'last_error',
+                'updated_at',
+            ])
+
+        existing_hashes = {'antes': set(), 'despues': set()}
+        for imagen in cierre_ot.imagenes.all().order_by('id'):
+            existing_hashes[imagen.tipo].add(_sha256_imagen_guardada(imagen))
+
+        for tipo, field_name in field_names.items():
+            files = files_by_type[tipo]
+            normalize_flags = _normalizacion_originales(request, field_name, len(files))
+            for file_obj, force_normalize in zip(files, normalize_flags):
+                if not file_obj:
+                    continue
+                if file_obj.size <= 0 or file_obj.size > 15 * 1024 * 1024:
+                    raise ValidationError(
+                        f'"{file_obj.name}" debe tener contenido y no superar 15 MB.'
+                    )
+
+                file_hash = _sha256_file(file_obj)
+                if _imagen_duplicada(
+                    cierre_ot,
+                    file_obj,
+                    tipo,
+                    file_hash=file_hash,
+                    existing_hashes=existing_hashes[tipo],
+                ):
+                    logger.info(
+                        '[INFORME] operation=%s imagen duplicada por SHA-256 ignorada: %s %s',
+                        proceso.operation_id,
+                        tipo,
+                        file_obj.name,
+                    )
+                    continue
+
+                prepared_file, file_hash = _normalizar_imagen_para_subida(
+                    file_obj,
+                    force_normalize=force_normalize,
+                )
+                uploads.append({
+                    'tipo': tipo,
+                    'file': prepared_file,
+                    'sha256': file_hash,
+                })
+                existing_hashes[tipo].add(file_hash)
+
+        def upload_file(upload):
+            instance = ImagenCierreOt(cierre_ot=cierre_ot, tipo=upload['tipo'])
+            name = image_field.generate_filename(instance, upload['file'].name)
+            return storage.save(name, upload['file'], max_length=image_field.max_length)
+
+        stored_names = [None] * len(uploads)
+        upload_errors = []
+        if uploads:
+            with ThreadPoolExecutor(max_workers=min(4, len(uploads))) as executor:
+                futures = [
+                    (index, executor.submit(upload_file, upload))
+                    for index, upload in enumerate(uploads)
+                ]
+                for index, future in futures:
+                    try:
+                        stored_names[index] = future.result()
+                    except Exception as exc:
+                        upload_errors.append(exc)
+
+        if upload_errors:
+            raise upload_errors[0]
+
+        saved_counts = {'antes': 0, 'despues': 0}
+        with transaction.atomic():
+            proceso = ProcesoInforme.objects.select_for_update().get(pk=proceso.pk)
             for upload, stored_name in zip(uploads, stored_names):
                 ImagenCierreOt.objects.create(
                     cierre_ot=cierre_ot,
@@ -668,10 +688,23 @@ def _guardar_imagenes_del_post(cierre_ot, request, proceso):
                 saved_counts[upload['tipo']] += 1
 
             total_imagenes = cierre_ot.imagenes.count()
+            proceso.estado = ProcesoInforme.VALIDANDO_ARCHIVOS
+            proceso.mensaje = 'Imágenes guardadas; informe en validación'
             proceso.expected_images = total_imagenes
             proceso.confirmed_images = total_imagenes
-            proceso.save(update_fields=['expected_images', 'confirmed_images'])
-    except Exception:
+            proceso.started_at = timezone.now()
+            proceso.last_error = ''
+            proceso.save(update_fields=[
+                'estado',
+                'mensaje',
+                'expected_images',
+                'confirmed_images',
+                'started_at',
+                'last_error',
+                'updated_at',
+            ])
+            _programar_proceso_informe(proceso.operation_id)
+    except Exception as exc:
         for stored_name in stored_names:
             if stored_name:
                 try:
@@ -681,6 +714,11 @@ def _guardar_imagenes_del_post(cierre_ot, request, proceso):
                         '[INFORME] no se pudo limpiar archivo tras rollback %s',
                         stored_name,
                     )
+        _marcar_proceso_informe_error(
+            proceso.operation_id,
+            'Fallo al guardar las imágenes del cierre',
+            exc,
+        )
         raise
 
     logger.info(
@@ -695,6 +733,52 @@ def _guardar_imagenes_del_post(cierre_ot, request, proceso):
 
 
 MAX_INTENTOS_PROCESO_INFORME = 4
+PROCESO_GUARDANDO_TIMEOUT_MINUTES = 10
+
+
+def _marcar_proceso_informe_error(operation_id, mensaje, error):
+    try:
+        with transaction.atomic():
+            proceso = ProcesoInforme.objects.select_for_update().filter(
+                operation_id=operation_id,
+            ).first()
+            if proceso and proceso.estado != ProcesoInforme.ENVIADO:
+                proceso.set_state(
+                    ProcesoInforme.ERROR,
+                    mensaje,
+                    last_error=str(error),
+                )
+    except Exception:
+        logger.exception(
+            '[INFORME] operation=%s no se pudo marcar ERROR',
+            operation_id,
+        )
+
+
+def _iniciar_proceso_informe(operation_id):
+    try:
+        thread = threading.Thread(
+            target=_procesar_proceso_informe,
+            args=(operation_id,),
+            daemon=True,
+        )
+        thread.start()
+    except Exception as exc:
+        logger.exception(
+            '[INFORME] operation=%s no se pudo iniciar procesamiento en segundo plano',
+            operation_id,
+        )
+        _marcar_proceso_informe_error(
+            operation_id,
+            'No se pudo iniciar el procesamiento del informe',
+            exc,
+        )
+
+
+def _programar_proceso_informe(operation_id):
+    transaction.on_commit(
+        lambda: _iniciar_proceso_informe(operation_id)
+    )
 
 
 def _procesar_proceso_informe(operation_id):
@@ -730,6 +814,37 @@ def _procesar_proceso_informe(operation_id):
             if proceso.email_enviado or proceso.estado == ProcesoInforme.ENVIADO:
                 logger.info('[INFORME] operation=%s ya enviado, no se procesará de nuevo', operation_id)
                 return
+            if proceso.estado == ProcesoInforme.GUARDANDO:
+                guardando_cutoff = timezone.now() - timedelta(
+                    minutes=PROCESO_GUARDANDO_TIMEOUT_MINUTES,
+                )
+                if proceso.updated_at >= guardando_cutoff:
+                    logger.info(
+                        '[INFORME] operation=%s sigue GUARDANDO; se omite hasta que termine la subida',
+                        operation_id,
+                    )
+                    return
+
+                imagenes_count = proceso.cierre_ot.imagenes.count()
+                if imagenes_count < proceso.expected_images:
+                    mensaje = 'Subida de imágenes interrumpida antes de completarse'
+                    proceso.set_state(
+                        ProcesoInforme.ERROR,
+                        mensaje,
+                        last_error=mensaje,
+                    )
+                    logger.error(
+                        '[INFORME] operation=%s GUARDANDO huérfano: imágenes %s/%s',
+                        operation_id,
+                        imagenes_count,
+                        proceso.expected_images,
+                    )
+                    return
+
+                proceso.set_state(
+                    ProcesoInforme.VALIDANDO_ARCHIVOS,
+                    'Subida de imágenes recuperada; validando archivos',
+                )
             if proceso.intentos >= MAX_INTENTOS_PROCESO_INFORME:
                 marcar_error(
                     proceso,
@@ -765,7 +880,10 @@ def _procesar_proceso_informe(operation_id):
                     marcar_error(proceso, mensaje_firmas, mensaje_firmas)
                     return
 
-                valid_imgs, expected_images, confirmed_images, mensaje_imgs = _validar_imagenes(cierre_ot)
+                valid_imgs, expected_images, confirmed_images, mensaje_imgs = _validar_imagenes(
+                    cierre_ot,
+                    min_expected=proceso.expected_images,
+                )
                 proceso.expected_images = expected_images
                 proceso.confirmed_images = confirmed_images
                 proceso.save(update_fields=['expected_images', 'confirmed_images'])
@@ -2023,6 +2141,50 @@ def gestionar_ot_admin(request, ot_id):
             'actualizar_mano_obra_url': reverse('actualizar_mano_obra', args=[ot.pk]),
         },
     )
+
+
+@login_required
+@require_POST
+def regenerar_informe_ot_admin(request, ot_id):
+    if not _es_admin_rentabilidad(request):
+        messages.error(request, 'No tenés permiso para regenerar el informe de esta OT.')
+        return redirect('dashboard')
+
+    ot = get_object_or_404(_ordenes_filtradas_por_co(request), pk=ot_id)
+    cierre = get_object_or_404(CierreOt, orden_trabajo=ot)
+
+    with transaction.atomic():
+        cierre = CierreOt.objects.select_for_update().get(pk=cierre.pk)
+        proceso = ProcesoInforme.objects.select_for_update().filter(
+            cierre_ot=cierre,
+        ).order_by('-updated_at').first()
+        if proceso is None:
+            proceso = ProcesoInforme(
+                cierre_ot=cierre,
+                operation_id=uuid.uuid4().hex,
+            )
+
+        foto_count = cierre.imagenes.count()
+        proceso.estado = ProcesoInforme.VALIDANDO_ARCHIVOS
+        proceso.mensaje = 'Regeneración manual del informe en cola'
+        proceso.email_enviado = False
+        proceso.email_sent_at = None
+        proceso.intentos = 0
+        proceso.last_error = ''
+        proceso.expected_images = foto_count
+        proceso.confirmed_images = foto_count
+        proceso.started_at = timezone.now()
+        proceso.finished_at = None
+        proceso.pdf_path = ''
+        proceso.pdf_size_bytes = None
+        proceso.save()
+        _programar_proceso_informe(proceso.operation_id)
+
+    messages.success(
+        request,
+        f'Se encoló la regeneración del informe PDF; se incluirán {foto_count} fotos registradas.',
+    )
+    return redirect('gestionar_ot_admin', ot_id=ot.pk)
 
 
 @login_required
@@ -3748,6 +3910,11 @@ def cierre_ot(request, ot_id):
         try:
             total_images = _guardar_imagenes_del_post(cierre_ot, request, proceso)
         except ValidationError as exc:
+            _marcar_proceso_informe_error(
+                proceso.operation_id,
+                'Fallo al guardar las imágenes del cierre',
+                exc,
+            )
             messages.error(request, ' '.join(exc.messages))
             return render(request, 'Gestion_ot/cierre_ot.html', {
                 'form': form,
@@ -3764,6 +3931,17 @@ def cierre_ot(request, ot_id):
                 'read_only': read_only,
                 'operation_id': operation_id,
             })
+        except Exception as exc:
+            _marcar_proceso_informe_error(
+                proceso.operation_id,
+                'Fallo al guardar las imágenes del cierre',
+                exc,
+            )
+            logger.exception(
+                '[INFORME] operation=%s fallo durante el cierre de OT',
+                proceso.operation_id,
+            )
+            raise
         logger.info("Imágenes guardadas para operación %s: %s", proceso.operation_id, total_images)
 
         # Nota: no cambiar el estado de la OT aquí. El proceso de informe se
@@ -3779,60 +3957,6 @@ def cierre_ot(request, ot_id):
                 extra_tags='cierre_ot_guardado',
             )
             return redirect('listar_ot')
-
-        # Encolar el proceso para que un worker/management command lo procese.
-        with transaction.atomic():
-            proceso = ProcesoInforme.objects.select_for_update().get(pk=proceso.pk)
-            if proceso.email_enviado or proceso.estado == ProcesoInforme.ENVIADO:
-                logger.info('[INFORME] operation=%s ya enviado tras bloquear en DB', proceso.operation_id)
-                messages.info(
-                    request,
-                    'El informe ya fue enviado. No se generará un segundo correo.',
-                    extra_tags='cierre_ot_guardado',
-                )
-                return redirect('listar_ot')
-
-            if proceso.estado in ProcesoInforme.ACTIVE_STATES and proceso.started_at is not None:
-                logger.info('[INFORME] operation=%s ya está siendo procesado en estado=%s', proceso.operation_id, proceso.estado)
-                messages.info(
-                    request,
-                    'El informe ya está en proceso. No presione el botón nuevamente.',
-                    extra_tags='cierre_ot_guardado',
-                )
-                return redirect('listar_ot')
-
-            if proceso.estado == ProcesoInforme.ERROR and not proceso.email_enviado:
-                proceso.set_state(ProcesoInforme.GUARDANDO, 'Reintentando proceso')
-
-            proceso.started_at = timezone.now()
-            proceso.save(update_fields=['started_at'])
-            proceso.set_state(
-                ProcesoInforme.GUARDANDO,
-                f'Guardado y enqueued para procesamiento (imagenes={total_images})',
-            )
-            operation_id_to_process = proceso.operation_id
-
-            def iniciar_proceso_despues_del_commit():
-                try:
-                    thread = threading.Thread(
-                        target=_procesar_proceso_informe,
-                        args=(operation_id_to_process,),
-                        daemon=True,
-                    )
-                    thread.start()
-                    logger.info(
-                        '[INFORME] operation=%s procesamiento en segundo plano iniciado',
-                        operation_id_to_process,
-                    )
-                except Exception as exc:
-                    logger.error(
-                        '[INFORME] operation=%s no se pudo iniciar procesamiento '
-                        'en segundo plano: %s',
-                        operation_id_to_process,
-                        exc,
-                    )
-
-            transaction.on_commit(iniciar_proceso_despues_del_commit)
 
         messages.success(
             request,
